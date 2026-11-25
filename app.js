@@ -11,6 +11,8 @@ const aksPodReplicaControls = document.getElementById('aksPodReplicaControls');
 const aksPodReplicaCount = document.getElementById('aksPodReplicaCount');
 const cvmAttestationStatus = document.getElementById('cvmAttestationStatus');
 const cvmAttestationBadge = document.getElementById('cvmAttestationBadge');
+const cpMonitorOrb = document.getElementById('cpMonitorOrb');
+const aiScenarioBanner = document.getElementById('aiScenarioBanner');
 
 const btnOpenCatalog = document.getElementById('btnOpenCatalog');
 const catalogTriggerLabel = document.getElementById('catalogTriggerLabel');
@@ -109,6 +111,10 @@ let demoAutoPlayTimers = [];
 let confidentialStep = 0;
 let confidentialBusy = false;
 let confidentialRunId = 0;
+let ragStep = 0;
+let visionStep = 0;
+let aiScenarioBusy = false;
+let aiScenarioRunId = 0;
 let deploymentPodCount = 0;
 let deploymentRunId = 0;
 
@@ -357,7 +363,10 @@ function updateContainerLoads(rowEl) {
 
     let cpuPct;
     let nvmePct;
-    if (realVms > 0) {
+    if (col.classList.contains('gpu-boosted')) {
+      cpuPct = clamp(76, 94, 84 + randInt(-4, 5));
+      nvmePct = clamp(68, 89, 77 + randInt(-3, 4));
+    } else if (realVms > 0) {
       cpuPct = clamp(22, 93, 21 + realVms * 16 + cpuJ);
       nvmePct = clamp(19, 91, 18 + realVms * 14 + nvmeJ);
     } else if (ghosts > 0) {
@@ -626,6 +635,7 @@ function applyClusterStorageMode(siteNum, nextStgMode, announce = false) {
   );
 
   applyRackAwareStorageFooterText();
+  syncAiStorageHighlight();
   if (scenario === 'hvreplica') {
     syncTwoSitePresentation();
     renderHvSite2StandbyState();
@@ -745,7 +755,7 @@ function setMode(nextMode, initiator = 'scenario') {
 
   // Cloud-only scenarios reset cleanly if switching to Disconnected Mode
   if (nextMode === 'disconnected' && (scenario === 'wan-outage' || scenario === 'asr' || scenario === 'update-manager' ||
-      scenario === 'confidential-computing' ||
+      scenario === 'confidential-computing' || scenario === 'edge-vision' ||
       (scenario === 'hvreplica' && twoSiteDrMethod === 'asr' && (site1Offline || twoSiteDrBusy)))) {
     selectScenario('default');
   } else if (nextMode === 'disconnected' && scenario === 'hvreplica' && twoSiteDrMethod === 'asr') {
@@ -811,6 +821,9 @@ function setMode(nextMode, initiator = 'scenario') {
   if (scenario === 'hvreplica') {
     syncTwoSitePresentation();
     renderHvSite2StandbyState();
+    renderScenarioControlBar();
+  } else if (scenario === 'sovereign-rag') {
+    syncSovereignRagCopy();
     renderScenarioControlBar();
   }
   trackVisualizerEvent('connection_mode_changed', {
@@ -952,6 +965,32 @@ const SCENARIO_CATALOG = [
     cloudOnly: true,
     desc: 'Follow an Azure Local confidential VM through hardware-backed attestation, policy-gated Azure Key Vault key release, and a denied claim.',
     chips: ['AMD SEV-SNP Hardware', 'Microsoft Azure Attestation', 'Connected Mode Only']
+  },
+  {
+    id: 'sovereign-rag',
+    title: 'Private AI (Your Data)',
+    shortLabel: 'Private AI',
+    bentoSub: 'Ask AI · Data Stays On-Site',
+    ruleSummary: 'Chat with private company data · 0 sent to cloud',
+    category: 'AI & Edge Intelligence',
+    iconHtml: '<img src="icons/foundry-rag.svg" alt="" />',
+    accent: 'accent-emerald',
+    cloudOnly: false,
+    desc: 'Run AI on your own servers to answer questions from your local SQL database and company files — nothing ever leaves your building.',
+    chips: ['Foundry Local AI', '0 Data Sent to Cloud', 'Works Offline Too']
+  },
+  {
+    id: 'edge-vision',
+    title: 'AI Camera Safety',
+    shortLabel: 'AI Camera Safety',
+    bentoSub: 'Local Video · Cloud Alerts',
+    ruleSummary: 'Keep heavy video on-site · Send tiny alerts to Azure',
+    category: 'AI & Edge Intelligence',
+    iconHtml: '<img src="icons/video-indexer.svg" alt="" />',
+    accent: 'accent-amber',
+    cloudOnly: true,
+    desc: 'Watch live security & workplace cameras with AI on your servers. Heavy video stays inside your building while tiny alerts go to Azure Monitor.',
+    chips: ['Video Stays On-Site', 'Restricted Zone Alerts', 'Saves Internet Bandwidth']
   }
 ];
 
@@ -1248,6 +1287,10 @@ function clearAllScenarioStates() {
   confidentialRunId += 1;
   confidentialStep = 0;
   confidentialBusy = false;
+  aiScenarioRunId += 1;
+  ragStep = 0;
+  visionStep = 0;
+  aiScenarioBusy = false;
   cableCut = false;
   hvReplicationOn = false;
   twoSiteDrMethod = 'hyperv';
@@ -1272,10 +1315,24 @@ function clearAllScenarioStates() {
     'scenario-update-manager',
     'scenario-policy',
     'scenario-confidential-computing',
+    'scenario-sovereign-rag',
+    'scenario-edge-vision',
+    'vision-alert-detected',
     'cvm-attested',
     'cvm-key-released',
     'cvm-policy-denied'
   );
+  if (primaryStorageBar) {
+    primaryStorageBar.classList.remove('ai-storage-active');
+    primaryStorageBar.innerHTML = '<span>⇄ Shared S2D Storage Pool (Internal NVMe)</span>';
+  }
+  const sanCard = primarySanBlock?.querySelector('.external-san-card');
+  if (sanCard) {
+    sanCard.classList.remove('ai-storage-active');
+    const sanSpan = sanCard.querySelector('span');
+    if (sanSpan) sanSpan.textContent = 'External SAN Array (Fibre Channel / iSCSI)';
+  }
+  if (aiScenarioBanner) aiScenarioBanner.innerHTML = '';
   if (cvmAttestationStatus) cvmAttestationStatus.textContent = 'Waiting for confidential VM evidence';
   if (cvmAttestationBadge) cvmAttestationBadge.textContent = 'Attestation service';
 
@@ -1400,6 +1457,15 @@ function selectScenario(nextScenario) {
     body.classList.add('scenario-confidential-computing');
     cvmAttestationStatus.textContent = 'Waiting for confidential VM evidence';
     cvmAttestationBadge.textContent = 'Attestation service';
+    renderScenarioControlBar();
+  } else if (scenario === 'sovereign-rag') {
+    body.classList.add('scenario-sovereign-rag');
+    initSovereignRagScenario();
+    renderScenarioControlBar();
+  } else if (scenario === 'edge-vision') {
+    if (mode === 'disconnected') setMode('connected');
+    body.classList.add('scenario-edge-vision');
+    initEdgeVisionScenario();
     renderScenarioControlBar();
   }
 
@@ -1527,7 +1593,7 @@ function renderScenarioControlBar() {
   let nextActionCmd = '';
   let canPlayAll = false;
   let extraChipsHtml = '';
-  const controlsDisabled = aumBusy || confidentialBusy ||
+  const controlsDisabled = aumBusy || confidentialBusy || aiScenarioBusy ||
     (scenario === 'hvreplica' && twoSiteDrBusy);
 
   if (scenario === 'default') {
@@ -1663,6 +1729,32 @@ function renderScenarioControlBar() {
       : (confidentialStep >= 4 ? '↺ Replay Confidential VM Demo' : `▶ Next: ${['Deploy Confidential VM', 'Attest Platform', 'Release Key', 'Reject Mismatched Claim'][confidentialStep]}`);
     nextActionCmd = 'cvm-next';
     canPlayAll = true;
+  } else if (scenario === 'sovereign-rag') {
+    stepsData = [
+      { num: '1', label: ragStep < 1 ? 'Start Local AI' : 'Local AI Running', state: ragStep === 0 ? 'active' : 'done', attr: 'data-c1-rag="0"' },
+      { num: '2', label: ragStep < 2 ? 'Link Private Data' : 'SQL + Files Linked', state: ragStep === 1 ? 'active' : (ragStep >= 2 ? 'done' : ''), attr: 'data-c1-rag="1"' },
+      { num: '3', label: ragStep < 3 ? 'Ask a Question' : 'Answered On-Site', state: ragStep === 2 ? 'active' : (ragStep >= 3 ? 'done' : ''), attr: 'data-c1-rag="2"' }
+    ];
+    nextActionLabel = aiScenarioBusy
+      ? '⏳ Working locally...'
+      : (ragStep >= 3
+        ? '↺ Replay Private AI'
+        : `▶ Next: ${['Start Local AI', 'Link Private Data', 'Ask a Question'][ragStep]}`);
+    nextActionCmd = 'rag-next';
+    canPlayAll = true;
+  } else if (scenario === 'edge-vision') {
+    stepsData = [
+      { num: '1', label: visionStep < 1 ? 'Install Camera AI' : 'Camera AI Ready', state: visionStep === 0 ? 'active' : 'done', attr: 'data-c1-vis="0"' },
+      { num: '2', label: visionStep < 2 ? 'Watch Live Cameras' : '3 Cameras Live', state: visionStep === 1 ? 'active' : (visionStep >= 2 ? 'done' : ''), attr: 'data-c1-vis="1"' },
+      { num: '3', label: visionStep < 3 ? 'Detect Restricted Entry' : 'Alert Sent to Azure', state: visionStep === 2 ? 'active' : (visionStep >= 3 ? 'done' : ''), attr: 'data-c1-vis="2"' }
+    ];
+    nextActionLabel = aiScenarioBusy
+      ? '⏳ Analyzing cameras...'
+      : (visionStep >= 3
+        ? '↺ Replay Camera AI'
+        : `▶ Next: ${['Install Camera AI', 'Watch Live Cameras', 'Detect Restricted Entry'][visionStep]}`);
+    nextActionCmd = 'vis-next';
+    canPlayAll = true;
   }
 
   const stepperNodesHtml = stepsData.map((st, idx) => {
@@ -1690,7 +1782,7 @@ function renderScenarioControlBar() {
     : '';
 
   const playAllBtnHtml = canPlayAll
-    ? `<button type="button" class="c1-playall-btn ${demoAutoPlayActive || aumBusy || confidentialBusy ? 'playing' : ''}" data-c1-play-all="true" ${controlsDisabled && !(scenario === 'hvreplica' && demoAutoPlayActive) ? 'disabled' : ''}>
+    ? `<button type="button" class="c1-playall-btn ${demoAutoPlayActive || aumBusy || confidentialBusy || aiScenarioBusy ? 'playing' : ''}" data-c1-play-all="true" ${controlsDisabled && !(scenario === 'hvreplica' && demoAutoPlayActive) ? 'disabled' : ''}>
         ${demoAutoPlayActive ? '⏹ Stop' : '⏵⏵ Play All'}
       </button>`
     : '';
@@ -1841,6 +1933,18 @@ function renderScenarioControlBar() {
       } else {
         advanceConfidentialStep();
       }
+    } else if (scenario === 'sovereign-rag') {
+      if (ragStep >= 3) {
+        selectScenario('sovereign-rag');
+      } else {
+        advanceSovereignRagStep();
+      }
+    } else if (scenario === 'edge-vision') {
+      if (visionStep >= 3) {
+        selectScenario('edge-vision');
+      } else {
+        advanceEdgeVisionStep();
+      }
     }
   }
 
@@ -1876,6 +1980,20 @@ function renderScenarioControlBar() {
         demoAutoPlayActive = true;
         renderScenarioControlBar();
         scheduleConfidentialSteps([300, 3200, 6700, 10200]);
+        return;
+      }
+      if (scenario === 'sovereign-rag') {
+        selectScenario('sovereign-rag');
+        demoAutoPlayActive = true;
+        renderScenarioControlBar();
+        scheduleAiScenarioSteps('sovereign-rag', [300, 3300, 6800]);
+        return;
+      }
+      if (scenario === 'edge-vision') {
+        selectScenario('edge-vision');
+        demoAutoPlayActive = true;
+        renderScenarioControlBar();
+        scheduleAiScenarioSteps('edge-vision', [300, 3300, 6800]);
         return;
       }
       demoAutoPlayActive = true;
@@ -2073,6 +2191,20 @@ function renderScenarioControlBar() {
     });
   });
 
+  scenarioQuickStrip.querySelectorAll('[data-c1-rag]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetStep = Number(btn.getAttribute('data-c1-rag'));
+      if (targetStep === ragStep && !aiScenarioBusy) advanceSovereignRagStep();
+    });
+  });
+
+  scenarioQuickStrip.querySelectorAll('[data-c1-vis]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetStep = Number(btn.getAttribute('data-c1-vis'));
+      if (targetStep === visionStep && !aiScenarioBusy) advanceEdgeVisionStep();
+    });
+  });
+
   // =========================================================================
   // OPTION 5: TOP-RIGHT HEADER SCENARIOS DROPDOWN + SKYWAY GAP STEP BAR
   // =========================================================================
@@ -2088,7 +2220,9 @@ function renderScenarioControlBar() {
     'rack-aware': 'Rack Aware Cluster',
     'update-manager': 'Updates',
     'policy': 'Azure Policy',
-    'confidential-computing': 'Confidential VM'
+    'confidential-computing': 'Confidential VM',
+    'sovereign-rag': 'Private AI',
+    'edge-vision': 'AI Camera Safety'
   };
 
   if (headerScenariosPicker) {
@@ -3469,6 +3603,477 @@ function scheduleConfidentialSteps(delays) {
 }
 
 // ============================================================================
+// SCENARIO 10 & 11: PRIVATE AI (YOUR DATA) + AI CAMERA SAFETY
+// ============================================================================
+function getActivePrimaryStorageEl() {
+  if (site1StorageMode === 'san' && primarySanBlock) {
+    return primarySanBlock.querySelector('.external-san-card') || primarySanBlock;
+  }
+  return primaryStorageBar;
+}
+
+function syncAiStorageHighlight() {
+  const isRagIndexed = scenario === 'sovereign-rag' && ragStep >= 2;
+  const isVisionStreaming = scenario === 'edge-vision' && visionStep >= 2;
+  const shouldHighlight = isRagIndexed || isVisionStreaming;
+
+  const s2dActive = shouldHighlight && site1StorageMode !== 'san';
+  const sanActive = shouldHighlight && site1StorageMode !== 's2d';
+
+  if (primaryStorageBar) {
+    primaryStorageBar.classList.toggle('ai-storage-active', s2dActive);
+    if (scenario !== 'rack-aware') {
+      if (isRagIndexed && s2dActive) {
+        primaryStorageBar.innerHTML = '<span>⇄ Shared S2D Storage Pool · 🔒 Private Company Files &amp; SQL Data</span>';
+      } else if (isVisionStreaming && s2dActive) {
+        primaryStorageBar.innerHTML = '<span>⇄ Shared S2D Storage Pool · 📹 Saving Heavy Camera Video On-Site</span>';
+      } else {
+        primaryStorageBar.innerHTML = '<span>⇄ Shared S2D Storage Pool (Internal NVMe)</span>';
+      }
+    }
+  }
+
+  const sanCard = primarySanBlock?.querySelector('.external-san-card');
+  if (sanCard) {
+    sanCard.classList.toggle('ai-storage-active', sanActive);
+    const sanSpan = sanCard.querySelector('span');
+    if (sanSpan && scenario !== 'rack-aware') {
+      if (isRagIndexed && sanActive) {
+        sanSpan.textContent = 'External SAN Array · 🔒 Private Company Files & SQL Data';
+      } else if (isVisionStreaming && sanActive) {
+        sanSpan.textContent = 'External SAN Array · 📹 Saving Heavy Camera Video On-Site';
+      } else {
+        sanSpan.textContent = 'External SAN Array (Fibre Channel / iSCSI)';
+      }
+    }
+  }
+}
+
+function markGpuNodesReady(nodeIndices, badgeText, boosted = false) {
+  if (!primaryNodesRow) return;
+  const cols = Array.from(primaryNodesRow.querySelectorAll('.node-column'));
+  nodeIndices.forEach(idx => {
+    const col = cols[idx];
+    if (!col) return;
+    col.classList.add('gpu-accelerated');
+    col.classList.toggle('gpu-boosted', boosted);
+    const cpuLabelEl = col.querySelector('.hw-metric-group:first-child .hw-metrics-row span:first-child');
+    if (cpuLabelEl) cpuLabelEl.textContent = 'CPU + GPU';
+    const verBadge = col.querySelector('.node-version-badge');
+    if (verBadge && badgeText) verBadge.textContent = badgeText;
+  });
+  updateContainerLoads();
+}
+
+function runAiBurst(fromElement, toElement, color, label, runId, expectedScenario, onArrive, speed = 0.017) {
+  if (!fromElement || !toElement) {
+    if (onArrive) onArrive();
+    return;
+  }
+  const from = relCenter(fromElement);
+  const to = relCenter(toElement);
+  commandBursts.push({
+    sx: from.x,
+    sy: from.y,
+    tx: to.x,
+    ty: to.y,
+    t: 0,
+    speed,
+    color,
+    label,
+    onArrive: () => {
+      if (runId !== aiScenarioRunId || scenario !== expectedScenario) return;
+      if (onArrive) onArrive();
+    }
+  });
+}
+
+function renderRagVisualStage() {
+  if (!aiScenarioBanner || scenario !== 'sovereign-rag') return;
+  const aiReady = ragStep >= 1;
+  const sqlReady = ragStep >= 2;
+  const answered = ragStep >= 3;
+  const privacyTag = mode === 'disconnected' ? '🔒 Air-Gapped' : '🔒 0 Sent to Cloud';
+
+  aiScenarioBanner.innerHTML = `
+    <div class="ai-rag-storyboard">
+      <div class="ai-stage-card" id="aiRagPromptCard">
+        <div class="ai-stage-top">
+          <span class="ai-stage-kicker">💬 1. Employee Asks</span>
+          <span class="ai-mini-pill blue">On Local Network</span>
+        </div>
+        <div class="ai-chat-bubble">“Which customer contracts expire next month?”</div>
+      </div>
+
+      <div class="ai-rag-arrow ${aiReady ? 'lit' : ''}" aria-hidden="true">➔</div>
+
+      <div class="ai-stage-card" id="aiRagEngineCard">
+        <div class="ai-stage-top">
+          <span class="ai-stage-kicker">🖥️ 2. Processed On Your Servers</span>
+          <span class="ai-mini-pill ${aiReady ? 'green' : ''}">${aiReady ? (sqlReady ? '✓ AI + Data Ready' : '✓ AI Running') : 'Step 1'}</span>
+        </div>
+        <div class="ai-engine-pills">
+          <span class="ai-engine-chip ${aiReady ? 'lit-ai' : ''}">
+            <img src="icons/foundry-rag.svg" alt="" />
+            ${aiReady ? '✓ Local AI Active' : 'Local AI'}
+          </span>
+          <span class="ai-engine-chip ${sqlReady ? 'lit-sql' : ''}">
+            <img src="icons/sql-mi.svg" alt="" />
+            ${sqlReady ? '✓ SQL + Files Linked' : 'Private SQL Data'}
+          </span>
+        </div>
+      </div>
+
+      <div class="ai-rag-arrow ${answered ? 'lit' : ''}" aria-hidden="true">➔</div>
+
+      <div class="ai-stage-card ${answered ? 'is-answered' : 'is-waiting'}" id="aiRagAnswerCard">
+        <div class="ai-stage-top">
+          <span class="ai-stage-kicker">🤖 3. Private Answer</span>
+          <span class="ai-mini-pill green">${privacyTag}</span>
+        </div>
+        <div class="ai-answer-box">
+          ${answered
+            ? '✅ “3 contracts ($1.2M) renew in 30 days.”'
+            : (aiScenarioBusy ? '⏳ Reading SQL-Srv-01 locally...' : 'Waiting for Step 3...')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function syncSovereignRagCopy() {
+  if (scenario !== 'sovereign-rag') return;
+  headlineText.textContent = mode === 'disconnected'
+    ? 'Private AI — 100% Air-Gapped On Your Servers'
+    : 'Private AI — Chat With Your Own Data On-Site';
+  subheadText.innerHTML = mode === 'disconnected'
+    ? 'Run AI completely offline using your local 3-node management cluster. <strong>Questions, files, and SQL data never leave the room.</strong>'
+    : 'AI runs on your own servers and reads your local SQL database. <strong>Zero questions or company files ever go to the cloud.</strong>';
+  renderRagVisualStage();
+}
+
+function initSovereignRagScenario() {
+  ragStep = 0;
+  aiScenarioBusy = false;
+  markGpuNodesReady([2, 3], '⚡ GPU Ready for Local AI', false);
+  syncSovereignRagCopy();
+  syncAiStorageHighlight();
+}
+
+function advanceSovereignRagStep() {
+  if (aiScenarioBusy) return;
+  if (ragStep >= 3) {
+    selectScenario('sovereign-rag');
+    return;
+  }
+
+  const stepLabels = [
+    'Start Local AI',
+    'Link Private Data',
+    'Ask a Question'
+  ];
+  if (stepLabels[ragStep]) trackScenarioStep(stepLabels[ragStep]);
+
+  const runId = aiScenarioRunId;
+  const cols = Array.from(primaryNodesRow?.querySelectorAll('.node-column') || []);
+  const node3Slot = getWorkloadBox(cols[2]);
+  const aksNode3 = primaryWorkloadsRow?.querySelector('[data-vm-name="AKS-Node-03"]');
+  const sqlVm = primaryWorkloadsRow?.querySelector('[data-vm-name="SQL-Srv-01"]');
+  const foundryVm = primaryWorkloadsRow?.querySelector('[data-vm-name="Foundry-AI-01"]');
+  const controlOriginEl = (mode === 'disconnected' && mgmtClusterBox) ? mgmtClusterBox : arcBridgeBadge;
+
+  aiScenarioBusy = true;
+  renderRagVisualStage();
+  renderScenarioControlBar();
+
+  if (ragStep === 0) {
+    runAiBurst(controlOriginEl, aksNode3 || cols[2], '#10b981', 'START LOCAL AI', runId, 'sovereign-rag', () => {
+      let ragPill = primaryWorkloadsRow?.querySelector('[data-vm-name="Private-AI-Chat"]');
+      if (!ragPill && node3Slot) {
+        ragPill = createVmPillElement({
+          name: 'Private-AI-Chat',
+          icon: 'icons/foundry-rag.svg',
+          cls: 'ai',
+          extraClass: 'rag-agent-pill ai-pulse-active',
+          replicable: false
+        });
+        node3Slot.appendChild(ragPill);
+      }
+      if (aksNode3) setWorkerPodCount(aksNode3, 5, { boosted: true });
+      if (foundryVm) foundryVm.classList.add('ai-pulse-active');
+      markGpuNodesReady([2, 3], '⚡ GPU Active · Local AI', true);
+
+      aiScenarioBusy = false;
+      ragStep = 1;
+      renderRagVisualStage();
+      renderScenarioControlBar();
+      showToast(
+        'Step 1: Local AI Started',
+        'AI is now running on GPU Nodes 3 & 4 inside your datacenter.',
+        'icons/foundry-rag.svg'
+      );
+    });
+    return;
+  }
+
+  const ragPill = primaryWorkloadsRow?.querySelector('[data-vm-name="Private-AI-Chat"]') || aksNode3;
+  const activeStorageEl = getActivePrimaryStorageEl();
+
+  if (ragStep === 1) {
+    if (sqlVm) sqlVm.classList.add('ai-sql-linked');
+    runAiBurst(sqlVm, activeStorageEl, '#0284c7', 'READ LOCAL SQL & FILES', runId, 'sovereign-rag', () => {
+      runAiBurst(activeStorageEl, ragPill, '#10b981', 'LINK TO LOCAL AI', runId, 'sovereign-rag', () => {
+        ragStep = 2;
+        syncAiStorageHighlight();
+        aiScenarioBusy = false;
+        renderRagVisualStage();
+        renderScenarioControlBar();
+        showToast(
+          'Step 2: Private Data Linked',
+          'SQL-Srv-01 and local company files are connected to your local AI — nothing uploaded to the cloud.',
+          'icons/foundry-rag.svg'
+        );
+      });
+    });
+    return;
+  }
+
+  const promptCard = document.getElementById('aiRagPromptCard') || aiScenarioBanner;
+  const answerCard = document.getElementById('aiRagAnswerCard') || aiScenarioBanner;
+
+  runAiBurst(promptCard, ragPill, '#0284c7', '1. ASK QUESTION', runId, 'sovereign-rag', () => {
+    runAiBurst(ragPill, sqlVm, '#0284c7', '2. CHECK SQL DATA', runId, 'sovereign-rag', () => {
+      runAiBurst(sqlVm, foundryVm, '#8b5cf6', '3. GENERATE ANSWER', runId, 'sovereign-rag', () => {
+        const latestAnswerEl = document.getElementById('aiRagAnswerCard') || answerCard;
+        runAiBurst(foundryVm, latestAnswerEl, '#10b981', '4. ANSWER ON-SITE', runId, 'sovereign-rag', () => {
+          ragStep = 3;
+          aiScenarioBusy = false;
+          renderRagVisualStage();
+          renderScenarioControlBar();
+          showToast(
+            'Step 3: Question Answered Privately!',
+            'Your local servers read SQL-Srv-01 and answered the question on-site — 0 bytes sent to the cloud.',
+            'icons/foundry-rag.svg'
+          );
+        }, 0.02);
+      }, 0.02);
+    }, 0.02);
+  }, 0.02);
+}
+
+function renderVisionVisualStage() {
+  if (!aiScenarioBanner || scenario !== 'edge-vision') return;
+  const isInstalled = visionStep >= 1;
+  const isLive = visionStep >= 2;
+  const isHazard = visionStep >= 3;
+
+  const camStatusLabel = isLive ? '● LIVE' : (isInstalled ? 'READY' : 'STANDBY');
+  const safeText = isLive ? '✓ Clear · Watching' : 'Waiting for camera stream';
+
+  aiScenarioBanner.innerHTML = `
+    <div class="ai-vision-storyboard">
+      <div class="ai-cctv-screen ${isLive ? 'live' : ''}" id="aiCamScreen1">
+        <div class="ai-cctv-top">
+          <span>📹 CAM 01 · LOBBY</span>
+          <span class="ai-cctv-rec">${camStatusLabel}</span>
+        </div>
+        <div class="ai-cctv-view">${isLive ? '🏢 ' + safeText : '🏢 Main Entrance'}</div>
+      </div>
+
+      <div class="ai-cctv-screen ${isHazard ? 'hazard' : (isLive ? 'live' : '')}" id="aiCamScreen2">
+        <div class="ai-cctv-top">
+          <span>📹 CAM 02 · RESTRICTED</span>
+          <span class="ai-cctv-rec">${isHazard ? '🚨 ALERT!' : camStatusLabel}</span>
+        </div>
+        <div class="ai-cctv-view">
+          ${isHazard ? '🚷 Person in Restricted Zone!' : (isLive ? '🔒 ' + safeText : '🔒 Restricted Zone')}
+        </div>
+      </div>
+
+      <div class="ai-cctv-screen ${isLive ? 'live' : ''}" id="aiCamScreen3">
+        <div class="ai-cctv-top">
+          <span>📹 CAM 03 · LOADING</span>
+          <span class="ai-cctv-rec">${camStatusLabel}</span>
+        </div>
+        <div class="ai-cctv-view">${isLive ? '🚛 ' + safeText : '🚛 Loading Dock'}</div>
+      </div>
+
+      <div class="ai-split-card">
+        <div class="ai-split-row local-row">
+          <span>📹 Heavy Video</span>
+          <span>${isLive ? '🏢 Kept On-Site ✓' : '🏢 Stays On-Site'}</span>
+        </div>
+        <div class="ai-split-row cloud-row ${isHazard ? 'alert-sent' : ''}">
+          <span>🔔 Tiny Alert</span>
+          <span>${isHazard ? '☁️ Sent to Azure ✓' : '☁️ Only On Alert'}</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function initEdgeVisionScenario() {
+  visionStep = 0;
+  aiScenarioBusy = false;
+  body.classList.remove('vision-alert-detected');
+  headlineText.textContent = 'AI Camera Safety — Analyze Live Video On-Site';
+  subheadText.innerHTML = 'AI watches site cameras right in your building. <strong>Heavy video never clogs your internet</strong> — only tiny security & safety alerts go to Azure.';
+
+  markGpuNodesReady([2, 3], '⚡ GPU Ready for Camera AI', false);
+  renderVisionVisualStage();
+  syncAiStorageHighlight();
+}
+
+function advanceEdgeVisionStep() {
+  if (aiScenarioBusy) return;
+  if (visionStep >= 3) {
+    selectScenario('edge-vision');
+    return;
+  }
+
+  const stepLabels = [
+    'Install Camera AI',
+    'Watch Live Cameras',
+    'Detect Restricted Entry'
+  ];
+  if (stepLabels[visionStep]) trackScenarioStep(stepLabels[visionStep]);
+
+  const runId = aiScenarioRunId;
+  const cols = Array.from(primaryNodesRow?.querySelectorAll('.node-column') || []);
+  const node4Slot = getWorkloadBox(cols[3]);
+  const aksNode2 = primaryWorkloadsRow?.querySelector('[data-vm-name="AKS-Node-02"]');
+  const aksNode3 = primaryWorkloadsRow?.querySelector('[data-vm-name="AKS-Node-03"]');
+  const activeStorageEl = getActivePrimaryStorageEl();
+
+  aiScenarioBusy = true;
+  renderScenarioControlBar();
+
+  if (visionStep === 0) {
+    const cpOrigin = getCloudConduitOrigin();
+    const arcPt = relCenter(arcBridgeBadge);
+    const midY = (cpOrigin.y + arcPt.y) / 2;
+    commandBursts.push({
+      curve: true,
+      p0: cpOrigin,
+      p1: { x: cpOrigin.x, y: midY },
+      p2: { x: arcPt.x, y: midY },
+      p3: arcPt,
+      t: 0,
+      speed: 0.019,
+      color: '#0284c7',
+      label: 'INSTALL CAMERA AI',
+      onArrive: () => {
+        if (runId !== aiScenarioRunId || scenario !== 'edge-vision') return;
+        runAiBurst(arcBridgeBadge, cols[3] || aksNode3, '#0284c7', 'START ON GPU NODE 4', runId, 'edge-vision', () => {
+          let viPill = primaryWorkloadsRow?.querySelector('[data-vm-name="Camera-AI"]');
+          if (!viPill && node4Slot) {
+            viPill = createVmPillElement({
+              name: 'Camera-AI',
+              icon: 'icons/video-indexer.svg',
+              cls: 'ai',
+              extraClass: 'vision-agent-pill ai-pulse-active',
+              replicable: false
+            });
+            node4Slot.appendChild(viPill);
+          }
+          if (aksNode2) setWorkerPodCount(aksNode2, 4, { boosted: true });
+          if (aksNode3) setWorkerPodCount(aksNode3, 5, { boosted: true });
+          markGpuNodesReady([2, 3], '⚡ GPU Active · Camera AI', true);
+
+          visionStep = 1;
+          aiScenarioBusy = false;
+          renderVisionVisualStage();
+          renderScenarioControlBar();
+          showToast(
+            'Step 1: Camera AI Installed',
+            'Azure Arc installed Azure AI Video Indexer onto your local GPU servers.',
+            'icons/video-indexer.svg'
+          );
+        });
+      }
+    });
+    return;
+  }
+
+  const viPill = primaryWorkloadsRow?.querySelector('[data-vm-name="Camera-AI"]') || aksNode3;
+
+  if (visionStep === 1) {
+    visionStep = 2;
+    renderVisionVisualStage();
+    const cam2El = document.getElementById('aiCamScreen2') || aiScenarioBanner;
+    runAiBurst(cam2El, viPill, '#0284c7', 'LIVE CAMERA VIDEO', runId, 'edge-vision', () => {
+      runAiBurst(viPill, activeStorageEl, '#10b981', 'KEEP VIDEO ON-SITE', runId, 'edge-vision', () => {
+        syncAiStorageHighlight();
+        aiScenarioBusy = false;
+        renderVisionVisualStage();
+        renderScenarioControlBar();
+        showToast(
+          'Step 2: Watching 3 Live Cameras On-Site',
+          'All live camera video stays inside your building on local storage — zero video uploaded to the internet.',
+          'icons/video-indexer.svg'
+        );
+      });
+    });
+    return;
+  }
+
+  body.classList.add('vision-alert-detected');
+  renderVisionVisualStage();
+
+  runAiBurst(viPill, activeStorageEl, '#10b981', 'VIDEO KEPT LOCAL', runId, 'edge-vision', null, 0.016);
+  runAiBurst(viPill, arcBridgeBadge, '#f59e0b', 'RESTRICTED AREA ALERT', runId, 'edge-vision', () => {
+    const arcPt = relCenter(arcBridgeBadge);
+    const monEl = cpMonitorOrb || cloudBox;
+    const monPt = relCenter(monEl);
+    const midY = (arcPt.y + monPt.y) / 2;
+    commandBursts.push({
+      curve: true,
+      p0: arcPt,
+      p1: { x: arcPt.x, y: midY },
+      p2: { x: monPt.x, y: midY },
+      p3: monPt,
+      t: 0,
+      speed: 0.018,
+      color: '#f59e0b',
+      label: '🔔 SEND TINY ALERT TO AZURE',
+      onArrive: () => {
+        if (runId !== aiScenarioRunId || scenario !== 'edge-vision') return;
+        visionStep = 3;
+        aiScenarioBusy = false;
+        renderVisionVisualStage();
+        renderScenarioControlBar();
+        showToast(
+          'Step 3: Restricted Zone Alert Sent!',
+          'Cam 02 spotted someone in a restricted area! Raw video stayed on-site while a tiny alert notified Azure Monitor.',
+          'icons/video-indexer.svg'
+        );
+      }
+    });
+  });
+}
+
+function scheduleAiScenarioSteps(targetScenario, delays) {
+  delays.forEach((delay, index) => {
+    const timer = setTimeout(() => {
+      if (!demoAutoPlayActive || scenario !== targetScenario) return;
+      if (targetScenario === 'sovereign-rag') {
+        advanceSovereignRagStep();
+      } else if (targetScenario === 'edge-vision') {
+        advanceEdgeVisionStep();
+      }
+      if (index === delays.length - 1) {
+        const finishTimer = setTimeout(() => {
+          demoAutoPlayActive = false;
+          renderScenarioControlBar();
+        }, 2800);
+        demoAutoPlayTimers.push(finishTimer);
+      }
+    }, delay);
+    demoAutoPlayTimers.push(timer);
+  });
+}
+
+// ============================================================================
 // 60FPS ANIMATED PARTICLE STREAMS + MULTI-SCENARIO BEAMS
 // ============================================================================
 const particles = [];
@@ -3699,6 +4304,84 @@ function spawnAmbientParticle() {
       });
     }
   }
+
+  // 5. Private AI: Local-only data & answer particles between SQL-Srv-01, Private-AI-Chat, Storage, and Foundry-AI-01
+  if (scenario === 'sovereign-rag' && ragStep >= 2) {
+    const ragPill = primaryWorkloadsRow?.querySelector('[data-vm-name="Private-AI-Chat"]');
+    const sqlVm = primaryWorkloadsRow?.querySelector('[data-vm-name="SQL-Srv-01"]');
+    const foundryVm = primaryWorkloadsRow?.querySelector('[data-vm-name="Foundry-AI-01"]');
+    const stgEl = getActivePrimaryStorageEl();
+
+    if (ragPill && sqlVm && stgEl) {
+      const hopRoll = Math.random();
+      let fromEl = sqlVm;
+      let toEl = ragPill;
+      let pColor = isLight ? '#0284c7' : '#38bdf8';
+
+      if (hopRoll < 0.34) {
+        fromEl = stgEl;
+        toEl = ragPill;
+        pColor = isLight ? '#059669' : '#34d399';
+      } else if (ragStep >= 3 && foundryVm && hopRoll > 0.64) {
+        fromEl = Math.random() > 0.5 ? ragPill : foundryVm;
+        toEl = fromEl === ragPill ? foundryVm : ragPill;
+        pColor = isLight ? '#7c3aed' : '#a78bfa';
+      }
+
+      const p1 = relCenter(fromEl);
+      const p2 = relCenter(toEl);
+      particles.push({
+        sx: p1.x,
+        sy: p1.y,
+        tx: p2.x,
+        ty: p2.y,
+        t: 0,
+        speed: 0.015 + Math.random() * 0.006,
+        size: 2.8 + Math.random() * 1.0,
+        color: pColor
+      });
+    }
+  }
+
+  // 6. AI Camera Safety: Live camera video blocks from the 3 CCTV screens -> Camera-AI -> Local Storage
+  if (scenario === 'edge-vision' && visionStep >= 2 && aiScenarioBanner) {
+    const viPill = primaryWorkloadsRow?.querySelector('[data-vm-name="Camera-AI"]');
+    const aksNode3 = primaryWorkloadsRow?.querySelector('[data-vm-name="AKS-Node-03"]');
+    const stgEl = getActivePrimaryStorageEl();
+    const targetVisionEl = viPill || aksNode3;
+    const camScreens = [
+      document.getElementById('aiCamScreen1'),
+      document.getElementById('aiCamScreen2'),
+      document.getElementById('aiCamScreen3')
+    ].filter(Boolean);
+
+    if (targetVisionEl && stgEl) {
+      const toStorage = Math.random() > 0.65;
+      const chosenCam = camScreens.length
+        ? camScreens[Math.floor(Math.random() * camScreens.length)]
+        : aiScenarioBanner;
+      const fromEl = toStorage ? targetVisionEl : chosenCam;
+      const toEl = toStorage ? stgEl : targetVisionEl;
+      const p1 = relCenter(fromEl);
+      const p2 = relCenter(toEl);
+      const isCam2Hazard = !toStorage && visionStep >= 3 && chosenCam?.id === 'aiCamScreen2';
+
+      particles.push({
+        shape: 'block',
+        sx: p1.x,
+        sy: p1.y + (!toStorage ? 18 : 0),
+        tx: p2.x,
+        ty: p2.y,
+        t: 0,
+        speed: 0.017 + Math.random() * 0.005,
+        w: 8,
+        h: 4.5,
+        color: toStorage
+          ? (isLight ? '#059669' : '#34d399')
+          : (isCam2Hazard ? '#f59e0b' : (isLight ? '#0284c7' : '#38bdf8'))
+      });
+    }
+  }
 }
 
 function drawArrowhead(ctx, x, y, dir, color) {
@@ -3762,6 +4445,30 @@ function animateCanvas() {
     drawControlPlaneGuide(origin, arcBridgeBadge, site1Offline, false);
     if (isTwoSiteScenario() && arcBridgeBadge2 && arcBridgeBadge2.getBoundingClientRect().width > 30) {
       drawControlPlaneGuide(origin, arcBridgeBadge2, false, false);
+    }
+    if (scenario === 'edge-vision' && visionStep >= 3 && cpMonitorOrb) {
+      const stageRect = visualStage.getBoundingClientRect();
+      const monRect = cpMonitorOrb.getBoundingClientRect();
+      const arcRect = arcBridgeBadge.getBoundingClientRect();
+      const pStart = {
+        x: arcRect.left - stageRect.left + arcRect.width / 2,
+        y: arcRect.top - stageRect.top + 2
+      };
+      const pEnd = {
+        x: monRect.left - stageRect.left + monRect.width / 2,
+        y: monRect.bottom - stageRect.top + 2
+      };
+      const midY = (pStart.y + pEnd.y) / 2;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.75)';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(pStart.x, pStart.y);
+      ctx.bezierCurveTo(pStart.x, midY, pEnd.x, midY, pEnd.x, pEnd.y);
+      ctx.stroke();
+      ctx.restore();
+      drawVerticalArrowhead(ctx, pEnd.x, pEnd.y, -1, 'rgba(245, 158, 11, 0.9)');
     }
   } else if (mode === 'disconnected' && mgmtClusterBox && mgmtClusterBox.getBoundingClientRect().width > 60) {
     const stageRect = visualStage.getBoundingClientRect();
@@ -4086,6 +4793,15 @@ document.querySelectorAll('[data-tip]').forEach(el => {
       componentTitle: (title || 'Unknown Component').trim()
     });
     showToast(title, desc, icon);
+  });
+});
+
+document.querySelectorAll('[data-resource-id]').forEach(link => {
+  link.addEventListener('click', () => {
+    trackVisualizerEvent('resource_link_clicked', {
+      resourceId: link.getAttribute('data-resource-id') || 'unknown',
+      targetUrl: link.getAttribute('href') || ''
+    });
   });
 });
 

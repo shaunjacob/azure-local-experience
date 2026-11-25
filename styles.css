@@ -536,6 +536,8 @@ body.light-mode .opt5-header-btn.scenario-discovery {
   top: calc(100% + 8px);
   right: 0;
   width: 345px;
+  max-height: min(74vh, 580px);
+  overflow-y: auto;
   background: rgba(11, 22, 42, 0.97);
   border: 1.5px solid rgba(56, 189, 248, 0.42);
   border-radius: 18px;
@@ -2889,6 +2891,34 @@ body.scenario-rack-aware #secondaryStorageStack {
   display: flex;
   align-items: center;
   gap: 14px;
+  text-decoration: none;
+  color: inherit;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+a.pillar-card {
+  cursor: pointer;
+}
+
+a.pillar-card:hover,
+a.pillar-card:focus-visible {
+  transform: translateY(-2px);
+  border-color: rgba(56, 189, 248, 0.55);
+  box-shadow: 0 12px 26px rgba(15, 23, 42, 0.14);
+  outline: none;
+}
+
+.pillar-ext-arrow {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #0284c7;
+  margin-left: 3px;
+  transition: transform 0.2s ease;
+}
+
+a.pillar-card:hover .pillar-ext-arrow {
+  transform: translate(2px, -2px);
 }
 
 .pillar-card img {
@@ -4113,6 +4143,13 @@ body.light-mode .pillar-card {
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
 }
 
+body.light-mode a.pillar-card:hover,
+body.light-mode a.pillar-card:focus-visible {
+  background: #ffffff;
+  border-color: rgba(2, 132, 199, 0.5);
+  box-shadow: 0 12px 28px rgba(2, 132, 199, 0.12);
+}
+
 /* Light Mode Scenario Catalog Trigger, Guided Player & Gallery Modal */
 body.light-mode .catalog-trigger-btn {
   background: #ffffff;
@@ -5133,6 +5170,406 @@ body.scenario-confidential-computing.cvm-policy-denied #cloudKeyVaultOrb,
 body.scenario-confidential-computing.cvm-policy-denied .cvm-attestation-service {
   border-color: #fb7185;
   box-shadow: 0 0 22px rgba(251, 113, 133, 0.32);
+}
+
+/* ================= AI & EDGE INTELLIGENCE SCENARIOS (VISUAL STORYBOARDS) ================= */
+.ai-scenario-banner {
+  display: none;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1.5px solid rgba(16, 185, 129, 0.42);
+  background: linear-gradient(135deg, rgba(236, 253, 245, 0.92), rgba(240, 249, 255, 0.94));
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.06);
+}
+
+body.scenario-sovereign-rag .ai-scenario-banner,
+body.scenario-edge-vision .ai-scenario-banner {
+  display: block;
+}
+
+body.scenario-edge-vision .ai-scenario-banner {
+  border-color: rgba(14, 165, 233, 0.45);
+  background: linear-gradient(135deg, rgba(240, 249, 255, 0.95), rgba(248, 250, 252, 0.96));
+}
+
+body.scenario-edge-vision.vision-alert-detected .ai-scenario-banner {
+  border-color: rgba(245, 158, 11, 0.72);
+  background: linear-gradient(135deg, rgba(255, 251, 235, 0.96), rgba(240, 249, 255, 0.95));
+  box-shadow: 0 10px 26px rgba(245, 158, 11, 0.16);
+}
+
+/* --- Scenario 1: Private AI 3-Step Visual Storyboard --- */
+.ai-rag-storyboard {
+  display: grid;
+  grid-template-columns: minmax(170px, 1fr) auto minmax(185px, 1.05fr) auto minmax(195px, 1.15fr);
+  align-items: stretch;
+  gap: 8px;
+}
+
+@media (max-width: 1120px) {
+  .ai-rag-storyboard {
+    grid-template-columns: 1fr;
+  }
+  .ai-rag-arrow {
+    display: none !important;
+  }
+}
+
+body.disconnected-mode .ai-rag-storyboard {
+  grid-template-columns: minmax(145px, 1fr) auto minmax(160px, 1.05fr) auto minmax(165px, 1.1fr);
+  gap: 6px;
+}
+
+.ai-stage-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1.5px solid #dbeafe;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  transition: all 0.25s ease;
+}
+
+.ai-stage-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.ai-stage-kicker {
+  font-size: 0.63rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.ai-mini-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  background: #f1f5f9;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.ai-mini-pill.green {
+  background: #d1fae5;
+  color: #065f46;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.ai-mini-pill.blue {
+  background: #e0f2fe;
+  color: #075985;
+  border: 1px solid rgba(2, 132, 199, 0.35);
+}
+
+.ai-chat-bubble {
+  padding: 7px 10px;
+  border-radius: 10px 10px 10px 3px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #1e3a8a;
+  line-height: 1.3;
+}
+
+.ai-engine-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ai-engine-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  background: #f8fafc;
+  border: 1.5px dashed #cbd5e1;
+  color: #64748b;
+  transition: all 0.25s ease;
+}
+
+.ai-engine-chip img {
+  width: 15px;
+  height: 15px;
+}
+
+.ai-engine-chip.lit-ai {
+  background: #f5f3ff;
+  border: 1.5px solid #8b5cf6;
+  color: #5b21b6;
+  box-shadow: 0 3px 10px rgba(139, 92, 246, 0.16);
+}
+
+.ai-engine-chip.lit-sql {
+  background: #ecfeff;
+  border: 1.5px solid #0284c7;
+  color: #075985;
+  box-shadow: 0 3px 10px rgba(2, 132, 199, 0.16);
+}
+
+.ai-stage-card.is-waiting {
+  background: rgba(255, 255, 255, 0.65);
+  border-style: dashed;
+  border-color: #cbd5e1;
+}
+
+.ai-stage-card.is-answered {
+  background: linear-gradient(135deg, #ecfdf5, #ffffff);
+  border-color: #10b981;
+  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.2);
+}
+
+.ai-answer-box {
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #64748b;
+  background: #f8fafc;
+}
+
+.ai-stage-card.is-answered .ai-answer-box {
+  background: #d1fae5;
+  color: #064e3b;
+}
+
+.ai-rag-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  font-weight: 900;
+  color: #cbd5e1;
+  padding: 0 2px;
+  transition: color 0.25s ease, transform 0.25s ease;
+}
+
+.ai-rag-arrow.lit {
+  color: #10b981;
+  transform: scale(1.12);
+}
+
+/* --- Scenario 2: AI Camera Safety CCTV Wall + Data Split --- */
+.ai-vision-storyboard {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(120px, 1fr)) minmax(215px, 1.35fr);
+  gap: 10px;
+  align-items: stretch;
+}
+
+@media (max-width: 1120px) {
+  .ai-vision-storyboard {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.ai-cctv-screen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 8px 10px;
+  min-height: 74px;
+  border-radius: 11px;
+  background: linear-gradient(160deg, #0f172a, #1e2336);
+  border: 1.5px solid #334155;
+  color: #e2e8f0;
+  overflow: hidden;
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.35);
+  transition: all 0.25s ease;
+}
+
+.ai-cctv-screen.live {
+  border-color: #38bdf8;
+  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.22);
+}
+
+.ai-cctv-screen.hazard {
+  background: linear-gradient(160deg, #450a0a, #78350f);
+  border: 2px solid #f59e0b;
+  box-shadow: 0 0 20px rgba(245, 158, 11, 0.45);
+}
+
+.ai-cctv-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.ai-cctv-rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+  color: #cbd5e1;
+  font-size: 0.59rem;
+}
+
+.ai-cctv-screen.live .ai-cctv-rec {
+  background: rgba(16, 185, 129, 0.25);
+  color: #6ee7b7;
+}
+
+.ai-cctv-screen.hazard .ai-cctv-rec {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+.ai-cctv-view {
+  position: relative;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px dashed rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.45);
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.ai-cctv-screen.live .ai-cctv-view {
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.ai-cctv-screen.hazard .ai-cctv-view {
+  border: 1.5px solid #fbbf24;
+  background: rgba(239, 68, 68, 0.28);
+  color: #fef08a;
+}
+
+.ai-split-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 11px;
+  background: #ffffff;
+  border: 1.5px solid #bae6fd;
+}
+
+.ai-split-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 0.69rem;
+  font-weight: 700;
+}
+
+.ai-split-row.local-row {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+}
+
+.ai-split-row.cloud-row {
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  color: #64748b;
+}
+
+.ai-split-row.cloud-row.alert-sent {
+  background: #fef3c7;
+  border: 1.5px solid #f59e0b;
+  color: #92400e;
+}
+
+/* Cluster & Cloud visual callouts */
+body.scenario-sovereign-rag #localAiServiceTile,
+body.scenario-edge-vision #localAiServiceTile {
+  border-color: #0ea5e9;
+  box-shadow: 0 0 18px rgba(14, 165, 233, 0.22);
+}
+
+body.scenario-edge-vision.vision-alert-detected #cpMonitorOrb {
+  position: relative;
+  border-color: #f59e0b !important;
+  background: linear-gradient(180deg, #fffbeb, #ffffff) !important;
+  box-shadow: 0 0 24px rgba(245, 158, 11, 0.48) !important;
+}
+
+body.scenario-edge-vision.vision-alert-detected #cpMonitorOrb::after {
+  content: "🔔 1 Alert";
+  position: absolute;
+  top: -9px;
+  right: -8px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #ffffff;
+  font-size: 0.61rem;
+  font-weight: 800;
+  box-shadow: 0 3px 8px rgba(245, 158, 11, 0.45);
+  white-space: nowrap;
+}
+
+.node-column.gpu-accelerated .node-unit {
+  border-color: rgba(139, 92, 246, 0.58);
+  box-shadow: 0 8px 22px rgba(139, 92, 246, 0.14);
+}
+
+.node-column.gpu-accelerated .node-version-badge {
+  background: linear-gradient(90deg, #ede9fe, #e0f2fe);
+  border-color: rgba(139, 92, 246, 0.42);
+  color: #5b21b6;
+  font-weight: 700;
+}
+
+.vm-pill.rag-agent-pill {
+  background: linear-gradient(90deg, #ecfdf5, #e0f2fe) !important;
+  border-color: #10b981 !important;
+  color: #065f46 !important;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.24);
+}
+
+.vm-pill.vision-agent-pill {
+  background: linear-gradient(90deg, #e0f2fe, #fef3c7) !important;
+  border-color: #0284c7 !important;
+  color: #075985 !important;
+  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.24);
+}
+
+.vm-pill.ai-pulse-active {
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.45);
+  border-color: #10b981 !important;
+}
+
+.vm-pill.ai-sql-linked {
+  box-shadow: 0 0 18px rgba(2, 132, 199, 0.42);
+  border-color: #0284c7 !important;
+  background: #e0f2fe !important;
+}
+
+.ai-storage-active {
+  border-color: #10b981 !important;
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.28) !important;
 }
 
 .vm-pill.aks {

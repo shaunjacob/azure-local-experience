@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+  <defs>
+    <linearGradient id="learnLeftPage" x1="3" y1="4" x2="12" y2="20" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#50e6ff"/>
+      <stop offset="1" stop-color="#0078d4"/>
+    </linearGradient>
+    <linearGradient id="learnRightPage" x1="12" y1="4" x2="21" y2="20" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#32d4f5"/>
+      <stop offset="1" stop-color="#198ab3"/>
+    </linearGradient>
+  </defs>
+  <!-- Open documentation book -->
+  <path d="M3 5.2C3 4.54 3.54 4 4.2 4H10.2C11.19 4 12 4.81 12 5.8V19.6C11.35 19.05 10.48 18.75 9.6 18.75H4.2C3.54 18.75 3 18.21 3 17.55V5.2Z" fill="url(#learnLeftPage)"/>
+  <path d="M21 5.2C21 4.54 20.46 4 19.8 4H13.8C12.81 4 12 4.81 12 5.8V19.6C12.65 19.05 13.52 18.75 14.4 18.75H19.8C20.46 18.75 21 18.21 21 17.55V5.2Z" fill="url(#learnRightPage)"/>
+  <!-- Spine highlight -->
+  <rect x="11.45" y="4.6" width="1.1" height="14.9" rx="0.55" fill="#e0f2fe" fill-opacity="0.85"/>
+  <!-- Left page lines -->
+  <rect x="5" y="7.2" width="4.8" height="1.25" rx="0.6" fill="#ffffff" fill-opacity="0.92"/>
+  <rect x="5" y="10.1" width="4.8" height="1.2" rx="0.6" fill="#e0f2fe" fill-opacity="0.85"/>
+  <rect x="5" y="12.9" width="3.6" height="1.2" rx="0.6" fill="#e0f2fe" fill-opacity="0.8"/>
+  <!-- Right page lines -->
+  <rect x="14.2" y="10.1" width="4.8" height="1.2" rx="0.6" fill="#e0f2fe" fill-opacity="0.88"/>
+  <rect x="14.2" y="12.9" width="4.2" height="1.2" rx="0.6" fill="#e0f2fe" fill-opacity="0.82"/>
+  <!-- Bookmark ribbon -->
+  <path d="M16.2 4H18.6V9.2L17.4 8.25L16.2 9.2V4Z" fill="#fbbf24"/>
+</svg>

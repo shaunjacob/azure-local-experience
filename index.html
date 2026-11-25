@@ -115,7 +115,7 @@
             <span>Entra ID</span>
             <small>Identity &amp; RBAC</small>
           </div>
-          <div class="icon-orb cp-service-orb" data-tip="Azure Monitor|Watches server health, CPU/NVMe performance, and alerts your team from anywhere.|icons/monitor.svg">
+          <div id="cpMonitorOrb" class="icon-orb cp-service-orb" data-tip="Azure Monitor|Watches server health, CPU/NVMe performance, and alerts your team from anywhere.|icons/monitor.svg">
             <img src="icons/monitor.svg" alt="Azure Monitor" />
             <span>Monitor</span>
             <small>Health &amp; Logs</small>
@@ -481,6 +481,9 @@
                   <div id="primaryClusterBadge"></div>
                 </div>
 
+                <!-- Live Visual AI Stage (Shown in Private AI & AI Camera Safety scenarios) -->
+                <div id="aiScenarioBanner" class="ai-scenario-banner" aria-live="polite"></div>
+
                 <!-- 3-Layer Left-Rail Architecture Stack for Site 1 -->
                 <div class="cluster-rail-stack">
                   <div class="cluster-rail-row workloads-rail-row">
@@ -625,29 +628,29 @@
     </div>
   </main>
 
-  <!-- 3 Bite-Sized Summary Cards -->
-  <section class="three-pillars" aria-label="Key Benefits">
-    <div class="pillar-card">
-      <img src="icons/arc-machine.svg" alt="" />
+  <!-- 3 Resource & Planning Links -->
+  <section class="three-pillars" aria-label="Azure Local Resources">
+    <a class="pillar-card pillar-link-card" href="https://learn.microsoft.com/azure/azure-local/" target="_blank" rel="noopener noreferrer" data-resource-id="learn-docs">
+      <img src="icons/learn-docs.svg" alt="" />
       <div>
-        <strong>Runs on Your Hardware</strong>
-        <p>Keep apps, VMs, and sensitive data inside your own datacenter, factory, hospital, or retail store.</p>
+        <strong>Azure Local Learn Documentation <span class="pillar-ext-arrow" aria-hidden="true">↗</span></strong>
+        <p>Official Microsoft Learn architecture guides, planning checklists, and deployment docs for connected and disconnected environments.</p>
       </div>
-    </div>
-    <div class="pillar-card">
-      <img src="icons/azure-arc.svg" alt="" />
+    </a>
+    <a class="pillar-card pillar-link-card" href="https://azure.github.io/odinforazurelocal/sizer/" target="_blank" rel="noopener noreferrer" data-resource-id="odin-sizer">
+      <img src="icons/odin-sizer.svg" alt="" />
       <div>
-        <strong>Cloud-Managed Simplicity</strong>
-        <p>Use the exact same Azure Portal and tools to manage local servers—even surviving 30-day internet outages.</p>
+        <strong>ODIN Sizer <span class="pillar-ext-arrow" aria-hidden="true">↗</span></strong>
+        <p>Calculate physical machine counts, CPU, memory, and storage resiliency requirements based on your Azure Local workloads.</p>
       </div>
-    </div>
-    <div class="pillar-card">
-      <img src="icons/key-vault.svg" alt="" />
+    </a>
+    <a class="pillar-card pillar-link-card" href="https://azurelocalsolutions.azure.microsoft.com/#/catalog" target="_blank" rel="noopener noreferrer" data-resource-id="azure-local-catalog">
+      <img src="icons/azure-local-catalog.svg" alt="" />
       <div>
-        <strong>Disconnected Sovereign Option</strong>
-        <p>Need zero internet? Bring the Azure Control Plane down onto 3 dedicated local management servers.</p>
+        <strong>Azure Local Catalog <span class="pillar-ext-arrow" aria-hidden="true">↗</span></strong>
+        <p>Browse Microsoft-validated Premier Solutions, Integrated Systems, and Validated Nodes from OEM hardware partners.</p>
       </div>
-    </div>
+    </a>
   </section>
 
   <!-- Scalable Visual Scenario & Demo Catalog Modal -->

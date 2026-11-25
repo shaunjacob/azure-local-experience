@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+  <defs>
+    <linearGradient id="viBody" x1="2" y1="5" x2="18" y2="19" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0ea5e9"/>
+      <stop offset="1" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="viLens" x1="16" y1="7" x2="22.5" y2="17" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#50e6ff"/>
+      <stop offset="1" stop-color="#0284c7"/>
+    </linearGradient>
+    <linearGradient id="viBadge" x1="12" y1="13" x2="20" y2="21" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fbbf24"/>
+      <stop offset="1" stop-color="#d97706"/>
+    </linearGradient>
+  </defs>
+  <!-- Edge Vision Camera Housing -->
+  <rect x="2" y="5.5" width="14" height="12" rx="2.8" fill="url(#viBody)"/>
+  <!-- Camera Optical Cone -->
+  <path d="M16 9.3L21.3 6.6C21.85 6.32 22.5 6.72 22.5 7.34V15.66C22.5 16.28 21.85 16.68 21.3 16.4L16 13.7V9.3Z" fill="url(#viLens)"/>
+  <!-- AI Vision Bounding Box Reticle inside frame -->
+  <path d="M5 8.5H6.8M5 8.5V10.3M13 8.5H11.2M13 8.5V10.3M5 14.5H6.8M5 14.5V12.7M13 14.5H11.2M13 14.5V12.7" stroke="#e0f2fe" stroke-width="1.35" stroke-linecap="round"/>
+  <circle cx="9" cy="11.5" r="1.6" fill="#50e6ff"/>
+  <!-- Live AI Insight Spark Badge -->
+  <circle cx="15.6" cy="17.2" r="4" fill="url(#viBadge)" stroke="#ffffff" stroke-width="1.15"/>
+  <path d="M15.6 14.9V19.5M13.3 17.2H17.9" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"/>
+</svg>
