@@ -11,7 +11,9 @@ const aksPodReplicaControls = document.getElementById('aksPodReplicaControls');
 const aksPodReplicaCount = document.getElementById('aksPodReplicaCount');
 const cvmAttestationStatus = document.getElementById('cvmAttestationStatus');
 const cvmAttestationBadge = document.getElementById('cvmAttestationBadge');
+const cpPortalOrb = document.getElementById('cpPortalOrb');
 const cpMonitorOrb = document.getElementById('cpMonitorOrb');
+const mgmtArmOrb = document.getElementById('mgmtArmOrb');
 const aiScenarioBanner = document.getElementById('aiScenarioBanner');
 
 const btnOpenCatalog = document.getElementById('btnOpenCatalog');
@@ -80,6 +82,8 @@ const defaultAsrStandbyHtml = asrStandbyHint.innerHTML;
 const visualStage = document.getElementById('visualStage');
 const canvas = document.getElementById('flowCanvas');
 const ctx = canvas.getContext('2d');
+const burstCanvas = document.getElementById('burstCanvas');
+const burstCtx = burstCanvas ? burstCanvas.getContext('2d') : ctx;
 
 // ============================================================================
 // CORE APPLICATION STATE
@@ -246,12 +250,298 @@ function createVmPillElement(w) {
   if (div.dataset.workloadKind === 'aks-node') {
     const initialPods = typeof w.initialPods === 'number' ? w.initialPods : 0;
     setWorkerPodCount(div, initialPods);
+  } else {
+    attachVmPowerControls(div);
   }
   if (w.removable) {
     const removeButton = createWorkloadRemoveButton(w.name, button => removeSimulatedWorkload(div, button));
     div.appendChild(removeButton);
   }
   return div;
+}
+
+function attachVmPowerControls(pill) {
+  if (!pill || pill.querySelector('.vm-power-controls')) return;
+  pill.dataset.vmPower = pill.dataset.vmPower || 'running';
+  const name = pill.dataset.vmName || 'VM';
+
+  const group = document.createElement('span');
+  group.className = 'vm-power-controls';
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', `${name} power actions`);
+
+  const defs = [
+    {
+      action: 'start',
+      label: `Start ${name} via Control Plane`,
+      svg: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.1 2.2L9.8 6L3.1 9.8Z" fill="currentColor"/></svg>'
+    },
+    {
+      action: 'stop',
+      label: `Stop ${name} via Control Plane`,
+      svg: '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.6" y="2.6" width="6.8" height="6.8" rx="1.2" fill="currentColor"/></svg>'
+    },
+    {
+      action: 'restart',
+      label: `Restart ${name} via Control Plane`,
+      svg: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M9.5 6A3.5 3.5 0 1 1 8.3 3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8.7 1.6V3.9H6.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    }
+  ];
+
+  defs.forEach(def => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'vm-power-btn';
+    btn.dataset.vmAction = def.action;
+    btn.title = def.label;
+    btn.setAttribute('aria-label', def.label);
+    btn.innerHTML = def.svg;
+    btn.addEventListener('click', event => {
+      event.stopPropagation();
+      triggerVmPowerAction(pill, def.action, btn);
+    });
+    group.appendChild(btn);
+  });
+
+  const removeBtn = pill.querySelector(':scope > .workload-remove');
+  if (removeBtn) {
+    pill.insertBefore(group, removeBtn);
+  } else {
+    pill.appendChild(group);
+  }
+  syncVmPowerButtons(pill);
+}
+
+function syncVmPowerButtons(pill) {
+  if (!pill) return;
+  const state = pill.dataset.vmPower || 'running';
+  const pending = pill.classList.contains('vm-cmd-pending');
+  pill.querySelectorAll('.vm-power-btn').forEach(btn => {
+    const act = btn.dataset.vmAction;
+    let shouldDisable = pending || state === 'restarting';
+    if (!shouldDisable) {
+      if (state === 'running' && act === 'start') shouldDisable = true;
+      if (state === 'stopped' && (act === 'stop' || act === 'restart')) shouldDisable = true;
+    }
+    btn.disabled = shouldDisable;
+    btn.classList.toggle('is-ready', !pending && state === 'stopped' && act === 'start');
+  });
+}
+
+function pulseControlPlaneElement(el, cls = 'cp-orb-dispatch', durationMs = 900) {
+  if (!el) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+  setTimeout(() => el.classList.remove(cls), durationMs);
+}
+
+function triggerVmPowerAction(pill, action, clickedBtn) {
+  if (!pill || !pill.isConnected) return;
+  if (pill.classList.contains('vm-cmd-pending') || pill.dataset.vmPower === 'restarting') return;
+
+  const vmName = pill.dataset.vmName || 'VM';
+  const hostCol = getHostColumnFromElement(pill);
+  if (hostCol && hostCol.classList.contains('offline')) {
+    showToast(
+      'Host Server Offline',
+      `Restore ${hostCol.querySelector('.node-id-label')?.textContent || 'the physical server'} or fail over before managing ${vmName}.`,
+      'icons/azure-local.svg'
+    );
+    return;
+  }
+
+  const currentState = pill.dataset.vmPower || 'running';
+  if ((action === 'start' && currentState === 'running') || ((action === 'stop' || action === 'restart') && currentState === 'stopped')) {
+    return;
+  }
+
+  // If Internet link is severed in Connected Mode, demonstrate ARM cloud command blocked at the WAN break
+  if (mode === 'connected' && cableCut && !pill.closest('#asrCloudVmSlot')) {
+    const cpEl = cpPortalOrb || cloudBox;
+    pulseControlPlaneElement(cpEl, 'cp-orb-dispatch', 950);
+    lanceEffects.push({
+      mode: 'blocked',
+      srcEl: cpEl,
+      bridgeEl: arcBridgeBadge,
+      targetEl: pill,
+      color: '#e11d48',
+      pendingText: `✕ WAN CUT · ${action.toUpperCase()} BLOCKED`,
+      doneText: `✕ ${action.toUpperCase()} BLOCKED`,
+      start: performance.now(),
+      duration: 1200,
+      runToken: deploymentRunId,
+      launchMode: mode,
+      applied: false,
+      onImpact: () => {
+        showToast(
+          `Cloud ${action[0].toUpperCase() + action.slice(1)} Blocked (Internet Cut)`,
+          `${vmName} keeps running locally, but Azure Portal / ARM commands cannot reach the cluster until the internet link is restored (or use Disconnected Mode's local management cluster).`,
+          'icons/azure-arc.svg'
+        );
+      }
+    });
+    return;
+  }
+
+  const actionMeta = {
+    start: { verb: 'START', ing: 'STARTING', past: 'Started', color: '#10b981', icon: '▶' },
+    stop: { verb: 'STOP', ing: 'STOPPING', past: 'Stopped', color: '#e11d48', icon: '■' },
+    restart: { verb: 'RESTART', ing: 'RESTARTING', past: 'Restarted', color: '#f59e0b', icon: '↻' }
+  }[action];
+  if (!actionMeta) return;
+
+  pill.classList.add('vm-cmd-pending');
+  if (clickedBtn) clickedBtn.classList.add('is-pending');
+  syncVmPowerButtons(pill);
+
+  trackVisualizerEvent('vm_power_action', {
+    action,
+    vmName,
+    controlPlane: mode === 'disconnected' ? 'local_mgmt' : 'azure_cloud'
+  });
+
+  const runToken = deploymentRunId;
+  const launchMode = mode;
+  const inSecondarySite = Boolean(pill.closest('#secondarySiteBox'));
+  const inAsrCloud = Boolean(pill.closest('#asrCloudVmSlot'));
+  const targetBridge = (inSecondarySite && arcBridgeBadge2 && arcBridgeBadge2.getBoundingClientRect().width > 20)
+    ? arcBridgeBadge2
+    : arcBridgeBadge;
+
+  const finalizeOnVm = () => {
+    if (!pill.isConnected || runToken !== deploymentRunId || launchMode !== mode) {
+      pill.classList.remove('vm-cmd-pending');
+      if (clickedBtn) clickedBtn.classList.remove('is-pending');
+      syncVmPowerButtons(pill);
+      return;
+    }
+
+    const viaLabel = inAsrCloud
+      ? 'Azure Control Plane'
+      : (mode === 'disconnected' ? 'Local Management Cluster (ARM)' : 'Azure Control Plane & Arc');
+    const hostLabel = getHostColumnFromElement(pill)?.querySelector('.node-id-label')?.textContent || 'cluster host';
+
+    if (action === 'stop') {
+      pill.classList.remove('vm-cmd-pending', 'restarting');
+      if (clickedBtn) clickedBtn.classList.remove('is-pending');
+      pill.classList.add('vm-stopped');
+      pill.dataset.vmPower = 'stopped';
+      syncVmPowerButtons(pill);
+      updateContainerLoads(primaryNodesRow);
+      updateContainerLoads(secondaryNodesRow);
+      showToast(
+        `${vmName} Stopped`,
+        `${viaLabel} stopped ${vmName} on ${hostLabel} and released active CPU & memory.`,
+        'icons/vm.svg'
+      );
+      return;
+    }
+
+    if (action === 'start') {
+      pill.classList.remove('vm-cmd-pending', 'vm-stopped');
+      pill.classList.add('restarting');
+      pill.dataset.vmPower = 'restarting';
+      syncVmPowerButtons(pill);
+      setTimeout(() => {
+        if (!pill.isConnected) return;
+        pill.classList.remove('restarting');
+        if (clickedBtn) clickedBtn.classList.remove('is-pending');
+        pill.dataset.vmPower = 'running';
+        syncVmPowerButtons(pill);
+        updateContainerLoads(primaryNodesRow);
+        updateContainerLoads(secondaryNodesRow);
+        showToast(
+          `${vmName} Started`,
+          `${viaLabel} booted ${vmName} online on ${hostLabel}.`,
+          'icons/vm.svg'
+        );
+      }, 520);
+      return;
+    }
+
+    // Restart flow: OS graceful reboot pulse -> back online
+    pill.classList.remove('vm-cmd-pending', 'vm-stopped');
+    pill.classList.add('restarting');
+    pill.dataset.vmPower = 'restarting';
+    syncVmPowerButtons(pill);
+    setTimeout(() => {
+      if (!pill.isConnected) return;
+      pill.classList.remove('restarting');
+      if (clickedBtn) clickedBtn.classList.remove('is-pending');
+      pill.dataset.vmPower = 'running';
+      syncVmPowerButtons(pill);
+      updateContainerLoads(primaryNodesRow);
+      updateContainerLoads(secondaryNodesRow);
+      showToast(
+        `${vmName} Restarted`,
+        `${viaLabel} completed a clean OS reboot of ${vmName} on ${hostLabel}.`,
+        'icons/vm.svg'
+      );
+    }, 1050);
+  };
+
+  // Case A: VM failed over inside Azure Cloud (direct single-hop inside Azure)
+  if (inAsrCloud) {
+    const srcEl = cpPortalOrb || cloudBox;
+    pulseControlPlaneElement(srcEl, 'cp-orb-dispatch', 800);
+    lanceEffects.push({
+      mode: 'direct',
+      srcEl,
+      targetEl: pill,
+      color: actionMeta.color,
+      pendingText: `${actionMeta.icon} ${actionMeta.ing}…`,
+      doneText: `✓ ${actionMeta.past.toUpperCase()}`,
+      start: performance.now(),
+      duration: 1150,
+      runToken,
+      launchMode,
+      applied: false,
+      onImpact: finalizeOnVm
+    });
+    return;
+  }
+
+  // Case B: Disconnected Mode — Local 3-Node Management Cluster (ARM & CLI) -> Workload Cluster VM
+  if (mode === 'disconnected' && mgmtClusterBox && mgmtClusterBox.getBoundingClientRect().width > 60) {
+    const srcEl = mgmtArmOrb || mgmtClusterBox;
+    pulseControlPlaneElement(srcEl, 'cp-orb-dispatch', 850);
+    lanceEffects.push({
+      mode: 'disconnected',
+      srcEl,
+      targetEl: pill,
+      color: actionMeta.color,
+      pendingText: `${actionMeta.icon} ${actionMeta.ing}…`,
+      doneText: `✓ ${actionMeta.past.toUpperCase()}`,
+      start: performance.now(),
+      duration: 1250,
+      runToken,
+      launchMode,
+      applied: false,
+      onImpact: finalizeOnVm
+    });
+    return;
+  }
+
+  // Case C: Connected Mode — Azure Control Plane (Portal + ARM APIs) -> Azure Arc -> VM
+  const srcEl = cpPortalOrb || cloudBox;
+  pulseControlPlaneElement(srcEl, 'cp-orb-dispatch', 850);
+  lanceEffects.push({
+    mode: 'connected',
+    srcEl,
+    bridgeEl: targetBridge,
+    targetEl: pill,
+    color: actionMeta.color,
+    pendingText: `${actionMeta.icon} ${actionMeta.ing}…`,
+    doneText: `✓ ${actionMeta.past.toUpperCase()}`,
+    start: performance.now(),
+    duration: 1320,
+    runToken,
+    launchMode,
+    applied: false,
+    arcHit: false,
+    onImpact: finalizeOnVm
+  });
 }
 
 function createWorkloadRemoveButton(name, onRemove) {
@@ -356,7 +646,7 @@ function updateContainerLoads(rowEl) {
       return;
     }
 
-    const realVms = workloadBox ? workloadBox.querySelectorAll('.vm-pill').length : 0;
+    const realVms = workloadBox ? workloadBox.querySelectorAll('.vm-pill:not(.vm-stopped)').length : 0;
     const ghosts = workloadBox ? workloadBox.querySelectorAll('.ghost-replica-pill').length : 0;
     const cpuJ = Number(col.dataset.cpuJitter || 0) + randInt(-2, 2);
     const nvmeJ = Number(col.dataset.nvmeJitter || 0) + randInt(-2, 2);
@@ -688,9 +978,12 @@ function flyWorkloadPill(pill, targetContainer, showRestartState = true, customD
   const labelEl = pill.querySelector('.pill-name');
   const origName = pill.dataset.vmName || (labelEl ? labelEl.textContent.replace(/^↻\s*/, '') : '');
 
+  const wasStopped = pill.dataset.vmPower === 'stopped';
+  const shouldRestart = showRestartState && !wasStopped;
+
   targetContainer.appendChild(pill);
 
-  if (showRestartState) {
+  if (shouldRestart) {
     pill.classList.add('restarting');
     if (labelEl) labelEl.textContent = `↻ ${origName}`;
   }
@@ -712,7 +1005,7 @@ function flyWorkloadPill(pill, targetContainer, showRestartState = true, customD
       }
     );
 
-    if (showRestartState) {
+    if (shouldRestart) {
       setTimeout(() => {
         pill.classList.remove('restarting');
         if (labelEl) labelEl.textContent = origName;
@@ -3056,12 +3349,15 @@ function simulatePolicyBlockedDeploy() {
   // Step 3a: New VM is created on Node 1 first (unhardened default OS image)
   const newVmPill = document.createElement('div');
   newVmPill.className = 'vm-pill policy-test-vm';
+  newVmPill.dataset.vmName = 'New-App-VM';
+  newVmPill.dataset.workloadKind = 'vm';
   newVmPill.innerHTML = `
     <span class="run-dot"></span>
     <img src="icons/vm.svg" alt="" />
     <span class="pill-name">New-App-VM</span>
     <span class="pol-chip remediating">⚙ Applying Baseline...</span>
   `;
+  attachVmPowerControls(newVmPill);
   targetBox.insertBefore(newVmPill, targetBox.firstChild);
   updateContainerLoads(primaryNodesRow);
   primaryClusterBadge.textContent = '⚙ "New-App-VM" Deployed — DeployIfNotExists Applying OS Security Baseline...';
@@ -3363,13 +3659,17 @@ function deploySimulatedWorkload(type, replicaCount = 6, onComplete = null) {
     );
   }
 
+  const deployMeta = DEPLOYMENT_OPTIONS.find(option => option.id === type);
+  const deployLabelPrefix = mode === 'disconnected' ? '+ LOCAL ARM: DEPLOY' : '+ ARM: DEPLOY';
   commandBursts.push({
     sx: from.x,
     sy: from.y,
     tx: to.x,
     ty: to.y,
     t: 0,
+    speed: 0.016,
     color,
+    label: `${deployLabelPrefix} ${(deployMeta ? deployMeta.title : type).toUpperCase()}`,
     onArrive: () => {
       if (runId !== deploymentRunId || launchScenario !== scenario || launchMode !== mode) {
         showToast('Deployment Canceled', 'The mode or scenario changed before placement completed, so no workload was added.', 'icons/azure-arc.svg');
@@ -4078,6 +4378,107 @@ function scheduleAiScenarioSteps(targetScenario, delays) {
 // ============================================================================
 const particles = [];
 const commandBursts = [];
+const lanceEffects = [];
+
+function relBox(el) {
+  const stageRect = visualStage.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  return {
+    x: r.left - stageRect.left + r.width / 2,
+    y: r.top - stageRect.top + r.height / 2,
+    top: r.top - stageRect.top,
+    bottom: r.bottom - stageRect.top,
+    left: r.left - stageRect.left,
+    right: r.right - stageRect.left,
+    w: r.width,
+    h: r.height
+  };
+}
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function drawDockedLanceBadge(targetCtx, stageWidth, stageHeight, centerX, centerY, text, borderColor, isLight) {
+  targetCtx.save();
+  targetCtx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+  const tw = targetCtx.measureText(text).width + 18;
+  const th = 20;
+  const px = Math.max(6, Math.min(stageWidth - tw - 6, centerX - tw / 2));
+  const py = Math.max(6, Math.min(stageHeight - th - 6, centerY - th / 2));
+
+  targetCtx.shadowBlur = 12;
+  targetCtx.shadowColor = isLight ? 'rgba(15, 23, 42, 0.22)' : 'rgba(0, 0, 0, 0.52)';
+  targetCtx.shadowOffsetY = 2;
+  targetCtx.fillStyle = isLight ? 'rgba(255, 255, 255, 0.98)' : 'rgba(15, 23, 42, 0.96)';
+  targetCtx.strokeStyle = borderColor;
+  targetCtx.lineWidth = 1.8;
+  targetCtx.beginPath();
+  targetCtx.roundRect(px, py, tw, th, 999);
+  targetCtx.fill();
+  targetCtx.stroke();
+
+  targetCtx.shadowBlur = 0;
+  targetCtx.shadowOffsetY = 0;
+  targetCtx.fillStyle = isLight ? '#0f172a' : '#f8fafc';
+  targetCtx.textAlign = 'center';
+  targetCtx.textBaseline = 'middle';
+  targetCtx.fillText(text, px + tw / 2, py + th / 2 + 0.5);
+  targetCtx.restore();
+}
+
+function sampleLancePath(effect, u) {
+  const src = relBox(effect.srcEl);
+  const vm = relBox(effect.targetEl);
+
+  if (effect.mode === 'blocked') {
+    const p0 = { x: src.x, y: src.bottom };
+    const arc = effect.bridgeEl ? relBox(effect.bridgeEl) : vm;
+    const p3 = {
+      x: (p0.x + arc.x) / 2,
+      y: p0.y + (arc.y - p0.y) * 0.56
+    };
+    return {
+      x: p0.x + (p3.x - p0.x) * u,
+      y: p0.y + (p3.y - p0.y) * u
+    };
+  }
+
+  if (effect.mode === 'direct') {
+    const p0 = { x: src.x, y: src.bottom };
+    const p3 = { x: vm.x, y: vm.top };
+    const my = (p0.y + p3.y) / 2;
+    return cubicBezierPt(p0, { x: p0.x, y: my }, { x: p3.x, y: my }, p3, u);
+  }
+
+  if (effect.mode === 'disconnected') {
+    const p0 = { x: src.x, y: src.top };
+    const p3 = { x: vm.x, y: vm.top };
+    const arcCeilingY = Math.min(p0.y, p3.y) - 34;
+    return cubicBezierPt(
+      p0,
+      { x: p0.x + (p3.x - p0.x) * 0.25, y: arcCeilingY },
+      { x: p0.x + (p3.x - p0.x) * 0.75, y: arcCeilingY },
+      p3,
+      u
+    );
+  }
+
+  // Connected: Control Plane Orb -> Azure Arc Bridge -> Target VM
+  const arc = effect.bridgeEl ? relBox(effect.bridgeEl) : { x: (src.x + vm.x) / 2, y: (src.bottom + vm.top) / 2 };
+  const p0 = { x: src.x, y: src.bottom };
+  const pMid = { x: arc.x, y: arc.y };
+  const p3 = { x: vm.x, y: vm.top };
+
+  if (u <= 0.5) {
+    const t = u / 0.5;
+    const my = (p0.y + pMid.y) / 2;
+    return cubicBezierPt(p0, { x: p0.x, y: my }, { x: pMid.x, y: my }, pMid, t);
+  }
+  const t = (u - 0.5) / 0.5;
+  const my = (pMid.y + p3.y) / 2;
+  return cubicBezierPt(pMid, { x: pMid.x, y: my }, { x: p3.x, y: my }, p3, t);
+}
 
 function resizeCanvas() {
   const rect = visualStage.getBoundingClientRect();
@@ -4085,6 +4486,11 @@ function resizeCanvas() {
   canvas.width = rect.width * dpr;
   canvas.height = rect.height * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (burstCanvas && burstCtx !== ctx) {
+    burstCanvas.width = rect.width * dpr;
+    burstCanvas.height = rect.height * dpr;
+    burstCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
 }
 
 window.addEventListener('resize', resizeCanvas);
@@ -4436,6 +4842,9 @@ function drawControlPlaneGuide(originPt, targetBadgeEl, isOffline = false, sover
 function animateCanvas() {
   const rect = visualStage.getBoundingClientRect();
   ctx.clearRect(0, 0, rect.width, rect.height);
+  if (burstCtx !== ctx) {
+    burstCtx.clearRect(0, 0, rect.width, rect.height);
+  }
 
   if (Math.random() < 0.12) spawnAmbientParticle();
 
@@ -4715,52 +5124,252 @@ function animateCanvas() {
       commandBursts.splice(i, 1);
       continue;
     }
-    let x;
-    let y;
-    if (b.curve) {
-      const pt = cubicBezierPt(b.p0, b.p1, b.p2, b.p3, b.t);
-      x = pt.x;
-      y = pt.y;
-    } else {
-      x = b.sx + (b.tx - b.sx) * b.t;
-      y = b.sy + (b.ty - b.sy) * b.t;
+    const pointAt = (tVal) => {
+      if (b.curve) return cubicBezierPt(b.p0, b.p1, b.p2, b.p3, tVal);
+      return {
+        x: b.sx + (b.tx - b.sx) * tVal,
+        y: b.sy + (b.ty - b.sy) * tVal
+      };
+    };
+    const head = pointAt(b.t);
+    const x = head.x;
+    const y = head.y;
+
+    burstCtx.save();
+
+    // Foreground directional comet trail so the path from Control Plane -> VM is unmistakable
+    const trailStart = Math.max(0, b.t - 0.18);
+    if (b.t > trailStart + 0.008) {
+      const tail = pointAt(trailStart);
+      const trailGrad = burstCtx.createLinearGradient(tail.x, tail.y, x, y);
+      trailGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      trailGrad.addColorStop(1, b.color);
+      burstCtx.strokeStyle = trailGrad;
+      burstCtx.lineWidth = 4;
+      burstCtx.lineCap = 'round';
+      burstCtx.shadowBlur = 10;
+      burstCtx.shadowColor = b.color;
+      burstCtx.beginPath();
+      const steps = 8;
+      for (let s = 0; s <= steps; s++) {
+        const pt = pointAt(trailStart + ((b.t - trailStart) * s) / steps);
+        if (s === 0) burstCtx.moveTo(pt.x, pt.y);
+        else burstCtx.lineTo(pt.x, pt.y);
+      }
+      burstCtx.stroke();
     }
 
-    ctx.save();
-    ctx.shadowBlur = 22;
-    ctx.shadowColor = b.color;
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(x, y, 7, 0, Math.PI * 2);
-    ctx.fill();
+    burstCtx.shadowBlur = 22;
+    burstCtx.shadowColor = b.color;
+    burstCtx.fillStyle = '#ffffff';
+    burstCtx.beginPath();
+    burstCtx.arc(x, y, 7.5, 0, Math.PI * 2);
+    burstCtx.fill();
 
-    ctx.strokeStyle = b.color;
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.arc(x, y, 12.5, 0, Math.PI * 2);
-    ctx.stroke();
+    burstCtx.strokeStyle = b.color;
+    burstCtx.lineWidth = 3.2;
+    burstCtx.beginPath();
+    burstCtx.arc(x, y, 13, 0, Math.PI * 2);
+    burstCtx.stroke();
 
     if (b.label) {
       const isLight = body.classList.contains('light-mode');
-      ctx.shadowBlur = 8;
-      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
-      const tw = ctx.measureText(b.label).width + 16;
-      const pillX = x + 16;
-      const pillY = y - 9.5;
-      ctx.fillStyle = isLight ? '#fffbeb' : '#1e293b';
-      ctx.strokeStyle = b.color;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.roundRect(pillX, pillY, tw, 19, 999);
-      ctx.fill();
-      ctx.stroke();
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = isLight ? '#b45309' : '#fde68a';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(b.label, pillX + tw / 2, pillY + 9.5);
+      burstCtx.font = '700 10.5px "Segoe UI", system-ui, sans-serif';
+      const tw = burstCtx.measureText(b.label).width + 20;
+      const th = 22;
+      let pillX = x + 18;
+      if (pillX + tw > rect.width - 10) {
+        pillX = Math.max(8, x - 18 - tw);
+      }
+      const pillY = Math.max(6, Math.min(rect.height - th - 6, y - th / 2));
+
+      burstCtx.shadowBlur = 14;
+      burstCtx.shadowColor = isLight ? 'rgba(15, 23, 42, 0.24)' : 'rgba(0, 0, 0, 0.55)';
+      burstCtx.shadowOffsetY = 3;
+      burstCtx.fillStyle = isLight ? 'rgba(255, 255, 255, 0.98)' : 'rgba(15, 23, 42, 0.96)';
+      burstCtx.strokeStyle = b.color;
+      burstCtx.lineWidth = 2;
+      burstCtx.beginPath();
+      burstCtx.roundRect(pillX, pillY, tw, th, 999);
+      burstCtx.fill();
+      burstCtx.stroke();
+
+      burstCtx.shadowBlur = 0;
+      burstCtx.shadowOffsetY = 0;
+      burstCtx.fillStyle = isLight ? '#0f172a' : '#f8fafc';
+      burstCtx.textAlign = 'center';
+      burstCtx.textBaseline = 'middle';
+      burstCtx.fillText(b.label, pillX + tw / 2, pillY + th / 2 + 0.5);
     }
-    ctx.restore();
+    burstCtx.restore();
+  }
+
+  // Option 5: Target Reticle Lock + Precision Light-Lance (VM Power Actions)
+  const nowPerf = performance.now();
+  const isLightMode = body.classList.contains('light-mode');
+  for (let i = lanceEffects.length - 1; i >= 0; i--) {
+    const ef = lanceEffects[i];
+    if (
+      !ef.targetEl ||
+      !ef.targetEl.isConnected ||
+      !ef.srcEl ||
+      !ef.srcEl.isConnected ||
+      ef.runToken !== deploymentRunId ||
+      ef.launchMode !== mode
+    ) {
+      if (!ef.applied && ef.onImpact) ef.onImpact();
+      lanceEffects.splice(i, 1);
+      continue;
+    }
+
+    const raw = Math.max(0, (nowPerf - ef.start) / ef.duration);
+    if (raw >= 1) {
+      if (!ef.applied && ef.onImpact) ef.onImpact();
+      lanceEffects.splice(i, 1);
+      continue;
+    }
+
+    const impactPoint = 0.72;
+    const fade = raw > 0.82 ? Math.max(0, 1 - (raw - 0.82) / 0.18) : 1;
+    const vmBox = relBox(ef.targetEl);
+    const srcBox = relBox(ef.srcEl);
+
+    // Pulse Azure Arc bridge midway in Connected Mode
+    if (ef.mode === 'connected' && ef.bridgeEl && !ef.arcHit && raw >= 0.36) {
+      ef.arcHit = true;
+      pulseControlPlaneElement(ef.bridgeEl, 'arc-bridge-dispatch', 550);
+    }
+
+    // 1) Animated Target Reticle Corner Brackets around the target VM
+    const pad = 4.5 + Math.sin(raw * Math.PI * 3) * 1.5;
+    const bx = vmBox.left - pad;
+    const by = vmBox.top - pad;
+    const bw = vmBox.w + pad * 2;
+    const bh = vmBox.h + pad * 2;
+    const cl = Math.min(9, bh * 0.36);
+
+    burstCtx.save();
+    burstCtx.strokeStyle = ef.color;
+    burstCtx.globalAlpha = fade;
+    burstCtx.lineWidth = 2.2;
+    burstCtx.lineCap = 'round';
+    burstCtx.shadowBlur = 8;
+    burstCtx.shadowColor = ef.color;
+    burstCtx.beginPath();
+    // Top-left
+    burstCtx.moveTo(bx, by + cl); burstCtx.lineTo(bx, by); burstCtx.lineTo(bx + cl, by);
+    // Top-right
+    burstCtx.moveTo(bx + bw - cl, by); burstCtx.lineTo(bx + bw, by); burstCtx.lineTo(bx + bw, by + cl);
+    // Bottom-left
+    burstCtx.moveTo(bx, by + bh - cl); burstCtx.lineTo(bx, by + bh); burstCtx.lineTo(bx + cl, by + bh);
+    // Bottom-right
+    burstCtx.moveTo(bx + bw - cl, by + bh); burstCtx.lineTo(bx + bw, by + bh); burstCtx.lineTo(bx + bw, by + bh - cl);
+    burstCtx.stroke();
+
+    // Subtle charge ring on the Control Plane origin orb during launch
+    if (raw < 0.32) {
+      const chargeAlpha = (1 - raw / 0.32) * 0.65;
+      burstCtx.globalAlpha = chargeAlpha;
+      burstCtx.lineWidth = 2;
+      burstCtx.beginPath();
+      burstCtx.roundRect(srcBox.left - 3, srcBox.top - 3, srcBox.w + 6, srcBox.h + 6, 12);
+      burstCtx.stroke();
+    }
+    burstCtx.restore();
+
+    // 2) Docked Status Badge right above the locked VM (flips below if near top edge)
+    const badgeY = by - 13 < 14 ? by + bh + 13 : by - 13;
+    burstCtx.save();
+    burstCtx.globalAlpha = fade;
+    drawDockedLanceBadge(
+      burstCtx,
+      rect.width,
+      rect.height,
+      vmBox.x,
+      badgeY,
+      raw < impactPoint ? ef.pendingText : ef.doneText,
+      ef.color,
+      isLightMode
+    );
+    burstCtx.restore();
+
+    // 3) Fast Tapered Precision Light-Lance from Control Plane -> VM
+    if (raw < impactPoint) {
+      const u = easeInOutCubic(raw / impactPoint);
+      const tailU = Math.max(0, u - 0.28);
+      const pHead = sampleLancePath(ef, u);
+      const pTail = sampleLancePath(ef, tailU);
+
+      // Subtle faint guide trace ahead of the lance so the route through Arc is legible
+      burstCtx.save();
+      burstCtx.strokeStyle = ef.color;
+      burstCtx.globalAlpha = 0.16;
+      burstCtx.lineWidth = 1.6;
+      burstCtx.setLineDash([4, 5]);
+      burstCtx.beginPath();
+      for (let s = 0; s <= 24; s++) {
+        const gp = sampleLancePath(ef, s / 24);
+        if (s === 0) burstCtx.moveTo(gp.x, gp.y);
+        else burstCtx.lineTo(gp.x, gp.y);
+      }
+      burstCtx.stroke();
+      burstCtx.restore();
+
+      if (u > tailU + 0.005) {
+        const grad = burstCtx.createLinearGradient(pTail.x, pTail.y, pHead.x, pHead.y);
+        grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+        grad.addColorStop(1, ef.color);
+
+        burstCtx.save();
+        burstCtx.strokeStyle = grad;
+        burstCtx.lineWidth = 4.5;
+        burstCtx.lineCap = 'round';
+        burstCtx.shadowBlur = 14;
+        burstCtx.shadowColor = ef.color;
+        burstCtx.beginPath();
+        const segs = 14;
+        for (let s = 0; s <= segs; s++) {
+          const p = sampleLancePath(ef, tailU + ((u - tailU) * s) / segs);
+          if (s === 0) burstCtx.moveTo(p.x, p.y);
+          else burstCtx.lineTo(p.x, p.y);
+        }
+        burstCtx.stroke();
+
+        // Crisp directional lance arrowhead
+        const prev = sampleLancePath(ef, Math.max(0, u - 0.025));
+        const ang = Math.atan2(pHead.y - prev.y, pHead.x - prev.x);
+        burstCtx.translate(pHead.x, pHead.y);
+        burstCtx.rotate(ang);
+        burstCtx.fillStyle = ef.color;
+        burstCtx.beginPath();
+        burstCtx.moveTo(7, 0);
+        burstCtx.lineTo(-5.5, -5.5);
+        burstCtx.lineTo(-2.8, 0);
+        burstCtx.lineTo(-5.5, 5.5);
+        burstCtx.closePath();
+        burstCtx.fill();
+        burstCtx.restore();
+      }
+    } else {
+      if (!ef.applied) {
+        ef.applied = true;
+        if (ef.onImpact) ef.onImpact();
+      }
+      // If WAN blocked, draw crisp red X flash at the break point
+      if (ef.mode === 'blocked') {
+        const bp = sampleLancePath(ef, 1);
+        burstCtx.save();
+        burstCtx.globalAlpha = fade;
+        burstCtx.strokeStyle = '#e11d48';
+        burstCtx.lineWidth = 3;
+        burstCtx.lineCap = 'round';
+        burstCtx.beginPath();
+        burstCtx.moveTo(bp.x - 7, bp.y - 7); burstCtx.lineTo(bp.x + 7, bp.y + 7);
+        burstCtx.moveTo(bp.x + 7, bp.y - 7); burstCtx.lineTo(bp.x - 7, bp.y + 7);
+        burstCtx.stroke();
+        burstCtx.restore();
+      }
+    }
   }
 
   requestAnimationFrame(animateCanvas);

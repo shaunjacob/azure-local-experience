@@ -80,8 +80,10 @@
 
   <!-- ================= 100% CENTERED ILLUSTRATED VISUAL SCENE ================= -->
   <main id="visualStage" class="visual-stage">
-    <!-- 60fps Animated Data & Control Particle Layer -->
+    <!-- 60fps Animated Data & Control Particle Layer (Background Guides) -->
     <canvas id="flowCanvas"></canvas>
+    <!-- Foreground Action & Control-Plane Command Layer -->
+    <canvas id="burstCanvas" aria-hidden="true"></canvas>
 
     <!-- 1. AZURE PUBLIC CLOUD IN THE SKY (Unified Control Plane Container) -->
     <section class="sky-tier" aria-label="Microsoft Azure Cloud">
@@ -105,7 +107,7 @@
 
         <!-- Azure cloud services supporting Azure Local -->
         <div class="unified-cp-services-grid">
-          <div class="icon-orb cp-service-orb" data-tip="Azure Portal &amp; Resource Manager|The portal is the management interface; Azure Resource Manager and its APIs process resource-management requests.|icons/portal.svg">
+          <div id="cpPortalOrb" class="icon-orb cp-service-orb" data-tip="Azure Portal &amp; Resource Manager|The portal is the management interface; Azure Resource Manager and its APIs process resource-management requests.|icons/portal.svg">
             <img src="icons/portal.svg" alt="Azure Portal" />
             <span>Portal + ARM APIs</span>
             <small>Management UI</small>
@@ -349,7 +351,7 @@
                   <img src="icons/portal.svg" alt="Local Portal" />
                   <span>Portal</span>
                 </div>
-                <div class="icon-orb cp-service-orb" data-tip="Azure Resource Manager (ARM)|Manage and use local subscriptions, resource groups, ARM templates, and Azure CLI offline.|icons/azure-arc.svg">
+                <div id="mgmtArmOrb" class="icon-orb cp-service-orb" data-tip="Azure Resource Manager (ARM)|Manage and use local subscriptions, resource groups, ARM templates, and Azure CLI offline.|icons/azure-arc.svg">
                   <img src="icons/azure-arc.svg" alt="ARM and CLI" />
                   <span>ARM &amp; CLI</span>
                 </div>
