@@ -854,16 +854,17 @@ body.cable-cut .azure-cloud-illustration {
 
 /* Unified Control Plane Header Bar inside #cloudBox */
 .cloud-cp-top-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
   gap: 14px;
-  flex-wrap: wrap;
   padding-bottom: 12px;
   border-bottom: 1px solid rgba(56, 189, 248, 0.22);
 }
 
 .cloud-cp-badge {
+  grid-column: 1;
+  justify-self: start;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -876,6 +877,7 @@ body.cable-cut .azure-cloud-illustration {
   border-radius: 999px;
   background: rgba(14, 165, 233, 0.14);
   border: 1px solid rgba(56, 189, 248, 0.36);
+  white-space: nowrap;
 }
 
 .cloud-cp-dot {
@@ -904,6 +906,20 @@ body.disconnected .cloud-cp-dot {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.cloud-cp-header-dock {
+  grid-column: 2;
+  justify-self: center;
+}
+
+@media (max-width: 860px) {
+  .cloud-cp-top-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
 }
 
 body.disconnected .cloud-cp-header-dock {
@@ -975,38 +991,6 @@ body.disconnected .unified-cp-title-pill {
   font-size: 0.69rem;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.92);
-}
-
-.cloud-arc-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 13px;
-  border-radius: 999px;
-  background: rgba(16, 185, 129, 0.14);
-  border: 1px solid rgba(52, 211, 153, 0.42);
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: #6ee7b7;
-  cursor: pointer;
-  transition: background 0.3s ease, border-color 0.3s ease, color 0.3s ease;
-}
-
-body.cable-cut .cloud-arc-status-pill {
-  background: rgba(244, 63, 94, 0.16);
-  border-color: rgba(251, 113, 133, 0.55);
-  color: #fda4af;
-}
-
-body.disconnected .cloud-arc-status-pill {
-  background: rgba(148, 163, 184, 0.12);
-  border-color: rgba(148, 163, 184, 0.32);
-  color: #cbd5e1;
-}
-
-.cloud-arc-status-pill img {
-  width: 18px;
-  height: 18px;
 }
 
 /* Unified 7-Pillar Control Plane Services Grid */
@@ -2737,9 +2721,60 @@ body.light-mode .workload-remove:focus-visible {
 }
 
 @keyframes spawnPop {
-  0% { opacity: 0; transform: scale(0.5) translateY(-14px); }
-  70% { transform: scale(1.08) translateY(0); }
+  0% { opacity: 0; transform: scale(0.92); }
+  65% { opacity: 1; transform: scale(1.025); }
   100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes vmProvisionPulse {
+  0%, 100% { opacity: 0.56; }
+  50% { opacity: 0.82; }
+}
+
+.vm-pill.vm-provisioning {
+  border-style: dashed !important;
+  border-color: rgba(56, 189, 248, 0.6) !important;
+  background: rgba(14, 165, 233, 0.08) !important;
+  box-shadow: none !important;
+  pointer-events: none;
+  animation: vmProvisionPulse 0.9s ease-in-out infinite;
+}
+
+body.disconnected .vm-pill.vm-provisioning {
+  border-color: rgba(251, 191, 36, 0.65) !important;
+  background: rgba(245, 158, 11, 0.09) !important;
+}
+
+body.light-mode .vm-pill.vm-provisioning {
+  background: rgba(224, 242, 254, 0.55) !important;
+  border-color: rgba(2, 132, 199, 0.52) !important;
+  color: #0369a1 !important;
+}
+
+body.light-mode.disconnected .vm-pill.vm-provisioning {
+  background: rgba(254, 243, 199, 0.6) !important;
+  border-color: rgba(217, 119, 6, 0.55) !important;
+  color: #92400e !important;
+}
+
+.vm-pill.vm-provisioning .run-dot {
+  background: #38bdf8 !important;
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.75) !important;
+}
+
+body.disconnected .vm-pill.vm-provisioning .run-dot {
+  background: #fbbf24 !important;
+  box-shadow: 0 0 6px rgba(251, 191, 36, 0.75) !important;
+}
+
+.vm-pill.vm-provisioning > .vm-power-controls,
+.vm-pill.vm-provisioning > .workload-remove {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.vm-pill.vm-materialized {
+  animation: spawnPop 0.34s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .node-hardware-base {
@@ -3762,21 +3797,6 @@ body.light-mode.disconnected .cloud-cp-dot {
 body.light-mode .cloud-dock-offline-note {
   background: rgba(241, 245, 249, 0.9);
   border-color: rgba(100, 116, 139, 0.35);
-  color: #475569;
-}
-body.light-mode .cloud-arc-status-pill {
-  background: #ecfdf5;
-  border-color: rgba(16, 185, 129, 0.45);
-  color: #047857;
-}
-body.light-mode.cable-cut .cloud-arc-status-pill {
-  background: #fff1f2;
-  border-color: rgba(244, 63, 94, 0.5);
-  color: #be123c;
-}
-body.light-mode.disconnected .cloud-arc-status-pill {
-  background: #f1f5f9;
-  border-color: rgba(148, 163, 184, 0.45);
   color: #475569;
 }
 body.light-mode .icon-orb.cp-service-orb {
@@ -6530,12 +6550,12 @@ body.light-mode .aks-pod-replica-controls select {
     border-radius: 24px;
   }
   .cloud-cp-top-header {
+    display: flex;
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
   }
-  .cloud-cp-badge,
-  .cloud-arc-status-pill {
+  .cloud-cp-badge {
     align-self: flex-start;
   }
   .cloud-cp-badge {

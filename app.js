@@ -40,7 +40,6 @@ const arcBridgeTextRack = document.getElementById('arcBridgeTextRack');
 const arcBridgeSub = document.getElementById('arcBridgeSub');
 const arcBridgeSub2 = document.getElementById('arcBridgeSub2');
 const arcBridgeSubRack = document.getElementById('arcBridgeSubRack');
-const cloudArcGatewayText = document.getElementById('cloudArcGatewayText');
 const dcStatusSub = document.getElementById('dcStatusSub');
 
 function getPrimaryResourceBridgeEl() {
@@ -71,11 +70,6 @@ function syncArcBridgePresentation() {
   [arcBridgeSub, arcBridgeSub2, arcBridgeSubRack].forEach(el => {
     if (el) el.textContent = rbSub;
   });
-  if (cloudArcGatewayText) {
-    cloudArcGatewayText.textContent = isDisc
-      ? 'Air-Gapped · Cloud Unused'
-      : (cableCut ? 'WAN Link Cut · Sync Paused' : 'Azure Arc · Outbound HTTPS 443');
-  }
 }
 
 const cloudDock = document.getElementById('cloudDock');
@@ -379,7 +373,7 @@ function pulseControlPlaneElement(el, cls = 'cp-orb-dispatch', durationMs = 900)
 
 function triggerVmPowerAction(pill, action, clickedBtn) {
   if (!pill || !pill.isConnected) return;
-  if (pill.classList.contains('vm-cmd-pending') || pill.dataset.vmPower === 'restarting') return;
+  if (pill.classList.contains('vm-cmd-pending') || pill.classList.contains('vm-provisioning') || pill.dataset.vmPower === 'restarting') return;
 
   const vmName = pill.dataset.vmName || 'VM';
   const hostCol = getHostColumnFromElement(pill);
@@ -688,7 +682,7 @@ function updateContainerLoads(rowEl) {
       return;
     }
 
-    const realVms = workloadBox ? workloadBox.querySelectorAll('.vm-pill:not(.vm-stopped)').length : 0;
+    const realVms = workloadBox ? workloadBox.querySelectorAll('.vm-pill:not(.vm-stopped):not(.vm-provisioning)').length : 0;
     const ghosts = workloadBox ? workloadBox.querySelectorAll('.ghost-replica-pill').length : 0;
     const cpuJ = Number(col.dataset.cpuJitter || 0) + randInt(-2, 2);
     const nvmeJ = Number(col.dataset.nvmeJitter || 0) + randInt(-2, 2);
@@ -3478,7 +3472,7 @@ function getDeploymentAvailability(type) {
     if (scenario !== 'default') {
       return { available: false, reason: 'AKS scale-out is modelled on the Single-Site Overview stage only.' };
     }
-    if (type === 'aks-pods' && !primaryWorkloadsRow?.querySelector('.vm-pill.aks[data-workload-kind="aks-node"]')) {
+    if (type === 'aks-pods' && !primaryWorkloadsRow?.querySelector('.vm-pill.aks[data-workload-kind="aks-node"]:not(.vm-provisioning)')) {
       return { available: false, reason: 'Deploy an AKS worker node first.' };
     }
     return {
@@ -3520,7 +3514,7 @@ function renderDeploymentOptions() {
       } else if (type === 'aks-pods') {
         aksPodReplicaControls.hidden = false;
         positionDeployChooser();
-        aksPodReplicaCount.focus();
+        aksPodReplicaCount.focus({ preventScroll: true });
       } else {
         closeDeployChooser();
         deploySimulatedWorkload(type);
@@ -3556,14 +3550,14 @@ function openDeployChooser(event) {
   deployChooser.hidden = false;
   deploymentReturnFocus.setAttribute('aria-expanded', 'true');
   positionDeployChooser();
-  deployOptionGrid.querySelector('button')?.focus();
+  deployOptionGrid.querySelector('button')?.focus({ preventScroll: true });
 }
 
 function closeDeployChooser(restoreFocus = true) {
   if (!deployChooser || deployChooser.hidden) return;
   deployChooser.hidden = true;
   deploymentReturnFocus?.setAttribute('aria-expanded', 'false');
-  if (restoreFocus) deploymentReturnFocus?.focus();
+  if (restoreFocus) deploymentReturnFocus?.focus({ preventScroll: true });
   deploymentReturnFocus = null;
 }
 
@@ -3663,32 +3657,48 @@ function deploySimulatedWorkload(type, replicaCount = 6, onComplete = null) {
     return false;
   }
 
-  let target;
+  const effectiveReplicas = type === 'aks-pods' ? Math.max(1, Math.min(24, Number(replicaCount) || 6)) : 1;
+  let targetEl;
+  let workload = null;
+  let createdName = '';
+
   if (type === 'aks-pods') {
-    const workerPills = targets.flatMap(item => Array.from(item.box.querySelectorAll('.vm-pill.aks[data-workload-kind="aks-node"]')));
+    const workerPills = targets
+      .flatMap(item => Array.from(item.box.querySelectorAll('.vm-pill.aks[data-workload-kind="aks-node"]:not(.vm-provisioning)')))
+      .sort((a, b) => getWorkerPodCount(a) - getWorkerPodCount(b));
     if (!workerPills.length) {
       showToast('No AKS Worker Available', 'Deploy an AKS worker node before adding application pods.', 'icons/aks.svg');
       return false;
     }
-    target = workerPills[0];
+    targetEl = workerPills[0];
   } else {
     targets.sort((a, b) => a.box.querySelectorAll(':scope > .vm-pill').length - b.box.querySelectorAll(':scope > .vm-pill').length);
-    target = targets[0].box;
+    const destination = targets[0];
+    createdName = nextWorkloadName(type);
+    workload = createVmPillElement({
+      name: createdName,
+      icon: type === 'aks-node' ? 'icons/aks.svg' : (type === 'avd-host' ? 'icons/avd.svg' : 'icons/vm.svg'),
+      cls: type === 'aks-node' ? 'aks' : '',
+      kind: type,
+      extraClass: type === 'confidential-vm' ? 'confidential-vm vm-provisioning' : 'vm-provisioning',
+      replicable: type === 'vm',
+      initialPods: 0,
+      removable: true
+    });
+    destination.box.appendChild(workload);
+    targetEl = workload;
   }
 
-  const targetBridge = getResourceBridgeForElement(target);
-  const bridgePt = relCenter(targetBridge);
-  const from = (mode === 'disconnected' && mgmtClusterBox && mgmtClusterBox.getBoundingClientRect().height > 60)
-    ? getMgmtConduitOrigin()
-    : getCloudConduitOrigin();
-  const color = mode === 'connected' ? '#38bdf8' : '#fbbf24';
+  const isDisc = mode === 'disconnected' && mgmtClusterBox && mgmtClusterBox.getBoundingClientRect().width > 60;
+  const srcEl = isDisc ? (mgmtArmOrb || mgmtClusterBox) : (cpPortalOrb || cloudBox);
+  const targetBridge = getResourceBridgeForElement(targetEl);
+  const color = mode === 'connected' ? '#0ea5e9' : '#f59e0b';
   const runId = deploymentRunId;
   const launchScenario = scenario;
   const launchMode = mode;
 
   if (!onComplete) {
     const optMeta = DEPLOYMENT_OPTIONS.find(option => option.id === type);
-    const effectiveReplicas = type === 'aks-pods' ? Math.max(1, Math.min(24, Number(replicaCount) || 6)) : 1;
     trackVisualizerEvent(
       'workload_deployed',
       {
@@ -3699,99 +3709,99 @@ function deploySimulatedWorkload(type, replicaCount = 6, onComplete = null) {
     );
   }
 
-  const deployMeta = DEPLOYMENT_OPTIONS.find(option => option.id === type);
-  const deployTitle = (deployMeta ? deployMeta.title : type).toUpperCase();
-  const deployLabelPrefix = mode === 'disconnected' ? '+ LOCAL ARM: DEPLOY' : '+ ARM: DEPLOY';
+  pulseControlPlaneElement(srcEl, 'cp-orb-dispatch', 850);
+
+  const pendingBadge = type === 'aks-pods'
+    ? `+ SCHEDULING ${effectiveReplicas} POD${effectiveReplicas === 1 ? '' : 'S'}…`
+    : '+ PROVISIONING…';
+  const doneBadge = type === 'aks-pods'
+    ? `✓ ${effectiveReplicas} POD${effectiveReplicas === 1 ? '' : 'S'} SCHEDULED`
+    : '✓ DEPLOYED';
+
   const finishPlacement = () => {
     if (runId !== deploymentRunId || launchScenario !== scenario || launchMode !== mode) {
+      if (workload?.isConnected && workload.classList.contains('vm-provisioning')) {
+        workload.remove();
+      }
       showToast('Deployment Canceled', 'The mode or scenario changed before placement completed, so no workload was added.', 'icons/azure-arc.svg');
       return;
     }
-    let destinationHost = getHostColumnFromElement(target);
+
     if (type === 'aks-pods') {
-      const workers = getDeploymentTargets().flatMap(item => Array.from(item.box.querySelectorAll('.vm-pill.aks[data-workload-kind="aks-node"]')));
+      const workers = getDeploymentTargets().flatMap(item =>
+        Array.from(item.box.querySelectorAll('.vm-pill.aks[data-workload-kind="aks-node"]:not(.vm-provisioning)'))
+      );
       if (!workers.length) {
         showToast('No AKS Worker Available', 'Bring an AKS worker online before adding application pods.', 'icons/aks.svg');
-        return;
-      }
-      const count = Math.max(1, Math.min(24, Number(replicaCount) || 6));
-      for (let index = 0; index < count; index++) {
-        workers.sort((a, b) => getWorkerPodCount(a) - getWorkerPodCount(b));
-        createAksPod(workers[0]);
-      }
-      showToast(
-        `${count} AKS Pods Scheduled`,
-        `Arc Resource Bridge & AKS Arc scheduled ${count} replicas across ${workers.length} eligible worker nodes.`,
-        'icons/aks.svg'
-      );
-    } else {
-      const hostTargets = getDeploymentTargets();
-      if (!hostTargets.length) {
-        showToast('No Online Host Available', 'Bring a physical host online before placing a workload.', 'icons/azure-local.svg');
         if (onComplete) onComplete(null);
         return;
       }
-      const name = nextWorkloadName(type);
-      const workload = createVmPillElement({
-        name,
-        icon: type === 'aks-node' ? 'icons/aks.svg' : (type === 'avd-host' ? 'icons/avd.svg' : 'icons/vm.svg'),
-        cls: type === 'aks-node' ? 'aks' : '',
-        kind: type,
-        extraClass: type === 'confidential-vm' ? 'confidential-vm' : '',
-        replicable: type === 'vm',
-        initialPods: 0,
-        removable: true
-      });
-      workload.style.animation = 'spawnPop 0.5s cubic-bezier(0.22, 1, 0.36, 1)';
-      hostTargets.sort((a, b) => a.box.querySelectorAll(':scope > .vm-pill').length - b.box.querySelectorAll(':scope > .vm-pill').length);
-      const destination = hostTargets.find(item => item.column === destinationHost) || hostTargets[0];
-      destination.box.appendChild(workload);
-      destinationHost = destination.column;
-      if (type === 'confidential-vm') workload.classList.add('cvm-key-waiting');
+      for (let index = 0; index < effectiveReplicas; index++) {
+        workers.sort((a, b) => getWorkerPodCount(a) - getWorkerPodCount(b));
+        createAksPod(workers[0]);
+      }
+      const destinationHost = getHostColumnFromElement(targetEl);
+      updateContainerLoads(primaryNodesRow);
+      updateContainerLoads(secondaryNodesRow);
+      if (scenario === 'hvreplica' && hvReplicationOn && !site1Offline) renderHvSite2StandbyState();
       showToast(
-        `${DEPLOYMENT_OPTIONS.find(option => option.id === type)?.title} Deployed`,
-        `Arc Resource Bridge provisioned ${name} on ${destinationHost.querySelector('.node-id-label')?.textContent || 'an online host'} via your cluster's Custom Location.`,
-        type === 'aks-node' ? 'icons/aks.svg' : 'icons/vm.svg'
+        `${effectiveReplicas} AKS Pods Scheduled`,
+        `Arc Resource Bridge & AKS Arc scheduled ${effectiveReplicas} replicas across ${workers.length} eligible worker nodes.`,
+        'icons/aks.svg'
       );
+      if (onComplete) onComplete(destinationHost);
+      return;
     }
+
+    const hostTargets = getDeploymentTargets();
+    if (!hostTargets.length) {
+      if (workload?.isConnected) workload.remove();
+      showToast('No Online Host Available', 'Bring a physical host online before placing a workload.', 'icons/azure-local.svg');
+      if (onComplete) onComplete(null);
+      return;
+    }
+
+    let destinationHost = getHostColumnFromElement(workload);
+    if (!destinationHost || destinationHost.classList.contains('offline') || !workload?.isConnected) {
+      hostTargets.sort((a, b) => a.box.querySelectorAll(':scope > .vm-pill').length - b.box.querySelectorAll(':scope > .vm-pill').length);
+      hostTargets[0].box.appendChild(workload);
+      destinationHost = hostTargets[0].column;
+    }
+
+    workload.classList.remove('vm-provisioning');
+    workload.classList.add('vm-materialized');
+    setTimeout(() => workload?.classList.remove('vm-materialized'), 420);
+    if (type === 'confidential-vm') workload.classList.add('cvm-key-waiting');
+    syncVmPowerButtons(workload);
 
     updateContainerLoads(primaryNodesRow);
     updateContainerLoads(secondaryNodesRow);
     if (scenario === 'hvreplica' && hvReplicationOn && !site1Offline) renderHvSite2StandbyState();
+
+    showToast(
+      `${DEPLOYMENT_OPTIONS.find(option => option.id === type)?.title} Deployed`,
+      `Arc Resource Bridge provisioned ${createdName} on ${destinationHost.querySelector('.node-id-label')?.textContent || 'an online host'} via your cluster's Custom Location.`,
+      type === 'aks-node' ? 'icons/aks.svg' : 'icons/vm.svg'
+    );
     if (onComplete) onComplete(destinationHost);
   };
 
-  commandBursts.push({
-    curve: true,
-    p0: from,
-    p1: { x: from.x, y: (from.y + bridgePt.y) / 2 },
-    p2: { x: bridgePt.x, y: (from.y + bridgePt.y) / 2 },
-    p3: bridgePt,
-    t: 0,
-    speed: 0.026,
+  lanceEffects.push({
+    mode: isDisc ? 'disconnected' : 'connected',
+    srcEl,
+    bridgeEl: targetBridge,
+    targetEl,
     color,
-    label: `${deployLabelPrefix} ${deployTitle}`,
-    onArrive: () => {
-      if (runId !== deploymentRunId || launchScenario !== scenario || launchMode !== mode) {
-        finishPlacement();
-        return;
-      }
-      pulseControlPlaneElement(targetBridge, 'arc-bridge-dispatch', 600);
-      const curBridge = relCenter(targetBridge);
-      const curTo = relCenter(target);
-      commandBursts.push({
-        curve: true,
-        p0: curBridge,
-        p1: { x: curBridge.x, y: (curBridge.y + curTo.y) / 2 },
-        p2: { x: curTo.x, y: (curBridge.y + curTo.y) / 2 },
-        p3: curTo,
-        t: 0,
-        speed: 0.032,
-        color,
-        label: `↳ CUSTOM LOCATION · ${deployTitle}`,
-        onArrive: finishPlacement
-      });
-    }
+    pendingText: pendingBadge,
+    doneText: doneBadge,
+    start: performance.now(),
+    duration: isDisc ? 1320 : 1440,
+    runToken: runId,
+    launchMode,
+    launchScenario,
+    applied: false,
+    arcHit: false,
+    onImpact: finishPlacement
   });
   return true;
 }
@@ -4494,9 +4504,11 @@ function drawDockedLanceBadge(targetCtx, stageWidth, stageHeight, centerX, cente
   targetCtx.restore();
 }
 
-function sampleLancePath(effect, u) {
+function buildLanceLUT(effect) {
   const src = relBox(effect.srcEl);
   const vm = relBox(effect.targetEl);
+  const pts = [];
+  let bridgeIndex = -1;
 
   if (effect.mode === 'blocked') {
     const p0 = { x: src.x, y: src.bottom };
@@ -4505,75 +4517,130 @@ function sampleLancePath(effect, u) {
       x: (p0.x + arc.x) / 2,
       y: p0.y + (arc.y - p0.y) * 0.56
     };
-    return {
-      x: p0.x + (p3.x - p0.x) * u,
-      y: p0.y + (p3.y - p0.y) * u
-    };
-  }
-
-  if (effect.mode === 'direct') {
+    const steps = 20;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      pts.push({
+        x: p0.x + (p3.x - p0.x) * t,
+        y: p0.y + (p3.y - p0.y) * t
+      });
+    }
+  } else if (effect.mode === 'direct') {
     const p0 = { x: src.x, y: src.bottom };
     const p3 = { x: vm.x, y: vm.top };
     const my = (p0.y + p3.y) / 2;
-    return cubicBezierPt(p0, { x: p0.x, y: my }, { x: p3.x, y: my }, p3, u);
-  }
-
-  if (effect.mode === 'disconnected') {
+    const steps = 36;
+    for (let i = 0; i <= steps; i++) {
+      pts.push(cubicBezierPt(p0, { x: p0.x, y: my }, { x: p3.x, y: my }, p3, i / steps));
+    }
+  } else if (effect.mode === 'disconnected') {
     const p0 = { x: src.x, y: src.top };
     const p3 = { x: vm.x, y: vm.top };
     if (effect.bridgeEl) {
       const arc = relBox(effect.bridgeEl);
       const pMid = { x: arc.x, y: arc.y };
-      if (u <= 0.5) {
-        const t = u / 0.5;
-        const arcCeilingY = Math.min(p0.y, pMid.y) - 24;
-        return cubicBezierPt(
+      const ceilingY = Math.min(p0.y, arc.top) - 28;
+      const seg1Steps = 32;
+      for (let i = 0; i <= seg1Steps; i++) {
+        pts.push(cubicBezierPt(
           p0,
-          { x: p0.x + (pMid.x - p0.x) * 0.25, y: arcCeilingY },
-          { x: p0.x + (pMid.x - p0.x) * 0.75, y: arcCeilingY },
+          { x: p0.x, y: ceilingY },
+          { x: pMid.x, y: ceilingY },
           pMid,
-          t
-        );
+          i / seg1Steps
+        ));
       }
-      const t = (u - 0.5) / 0.5;
-      const my = (pMid.y + p3.y) / 2;
-      return cubicBezierPt(pMid, { x: pMid.x, y: my }, { x: p3.x, y: my }, p3, t);
+      bridgeIndex = seg1Steps;
+      const dropY = Math.max(arc.bottom + 14, (pMid.y + p3.y) / 2);
+      const approachY = Math.min(p3.y - 12, dropY);
+      const seg2Steps = 32;
+      for (let i = 1; i <= seg2Steps; i++) {
+        pts.push(cubicBezierPt(
+          pMid,
+          { x: pMid.x, y: dropY },
+          { x: p3.x, y: approachY },
+          p3,
+          i / seg2Steps
+        ));
+      }
+    } else {
+      const ceilingY = Math.min(p0.y, p3.y) - 34;
+      const steps = 40;
+      for (let i = 0; i <= steps; i++) {
+        pts.push(cubicBezierPt(
+          p0,
+          { x: p0.x + (p3.x - p0.x) * 0.25, y: ceilingY },
+          { x: p0.x + (p3.x - p0.x) * 0.75, y: ceilingY },
+          p3,
+          i / steps
+        ));
+      }
     }
-    const arcCeilingY = Math.min(p0.y, p3.y) - 34;
-    return cubicBezierPt(
-      p0,
-      { x: p0.x + (p3.x - p0.x) * 0.25, y: arcCeilingY },
-      { x: p0.x + (p3.x - p0.x) * 0.75, y: arcCeilingY },
-      p3,
-      u
-    );
+  } else {
+    // Connected: Control Plane Orb -> Cluster Arc Resource Bridge -> Target Workload
+    const arc = effect.bridgeEl
+      ? relBox(effect.bridgeEl)
+      : { x: (src.x + vm.x) / 2, y: (src.bottom + vm.top) / 2, bottom: (src.bottom + vm.top) / 2 + 12 };
+    const p0 = { x: src.x, y: src.bottom };
+    const pMid = { x: arc.x, y: arc.y };
+    const p3 = { x: vm.x, y: vm.top };
+    const my1 = p0.y + (pMid.y - p0.y) * 0.52;
+    const seg1Steps = 32;
+    for (let i = 0; i <= seg1Steps; i++) {
+      pts.push(cubicBezierPt(p0, { x: p0.x, y: my1 }, { x: pMid.x, y: my1 }, pMid, i / seg1Steps));
+    }
+    bridgeIndex = seg1Steps;
+    const dropY = Math.max((arc.bottom || pMid.y + 16) + 14, (pMid.y + p3.y) * 0.5);
+    const approachY = Math.min(p3.y - 12, dropY);
+    const seg2Steps = 32;
+    for (let i = 1; i <= seg2Steps; i++) {
+      pts.push(cubicBezierPt(pMid, { x: pMid.x, y: dropY }, { x: p3.x, y: approachY }, p3, i / seg2Steps));
+    }
   }
 
-  // Connected: Control Plane Orb -> Azure Arc Bridge -> Target VM
-  const arc = effect.bridgeEl ? relBox(effect.bridgeEl) : { x: (src.x + vm.x) / 2, y: (src.bottom + vm.top) / 2 };
-  const p0 = { x: src.x, y: src.bottom };
-  const pMid = { x: arc.x, y: arc.y };
-  const p3 = { x: vm.x, y: vm.top };
-
-  if (u <= 0.5) {
-    const t = u / 0.5;
-    const my = (p0.y + pMid.y) / 2;
-    return cubicBezierPt(p0, { x: p0.x, y: my }, { x: pMid.x, y: my }, pMid, t);
+  const cum = [0];
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    cum.push(total);
   }
-  const t = (u - 0.5) / 0.5;
-  const my = (pMid.y + p3.y) / 2;
-  return cubicBezierPt(pMid, { x: pMid.x, y: my }, { x: p3.x, y: my }, p3, t);
+  const safeTotal = Math.max(1, total);
+  const bridgeFrac = bridgeIndex >= 0 ? cum[bridgeIndex] / safeTotal : 0.5;
+  return { pts, cum, total: safeTotal, bridgeFrac };
+}
+
+function sampleLanceLUT(lut, frac) {
+  const clamped = Math.max(0, Math.min(1, frac));
+  const targetDist = clamped * lut.total;
+  const { pts, cum } = lut;
+  let lo = 0;
+  let hi = cum.length - 1;
+  while (lo < hi - 1) {
+    const mid = (lo + hi) >> 1;
+    if (cum[mid] <= targetDist) lo = mid;
+    else hi = mid;
+  }
+  const segLen = cum[hi] - cum[lo];
+  const t = segLen > 0.0001 ? (targetDist - cum[lo]) / segLen : 0;
+  return {
+    x: pts[lo].x + (pts[hi].x - pts[lo].x) * t,
+    y: pts[lo].y + (pts[hi].y - pts[lo].y) * t
+  };
 }
 
 function resizeCanvas() {
   const rect = visualStage.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
-  canvas.width = rect.width * dpr;
-  canvas.height = rect.height * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (burstCanvas && burstCtx !== ctx) {
-    burstCanvas.width = rect.width * dpr;
-    burstCanvas.height = rect.height * dpr;
+  const nextW = Math.round(rect.width * dpr);
+  const nextH = Math.round(rect.height * dpr);
+  if (canvas.width !== nextW || canvas.height !== nextH) {
+    canvas.width = nextW;
+    canvas.height = nextH;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  if (burstCanvas && burstCtx !== ctx && (burstCanvas.width !== nextW || burstCanvas.height !== nextH)) {
+    burstCanvas.width = nextW;
+    burstCanvas.height = nextH;
     burstCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 }
@@ -4925,7 +4992,13 @@ function drawControlPlaneGuide(originPt, targetBadgeEl, isOffline = false, sover
   ctx.restore();
 }
 
+let lastAnimPerf = performance.now();
+
 function animateCanvas() {
+  const nowPerf = performance.now();
+  const dtScale = Math.min(2.2, Math.max(0.35, (nowPerf - lastAnimPerf) / 16.6667));
+  lastAnimPerf = nowPerf;
+
   const rect = visualStage.getBoundingClientRect();
   ctx.clearRect(0, 0, rect.width, rect.height);
   if (burstCtx !== ctx) {
@@ -5202,13 +5275,14 @@ function animateCanvas() {
     ctx.restore();
   }
 
-  // Draw "+ Create Local VM" & Update Manager command comet bursts (supports curved Azure Arc link + pill labels)
+  // Draw Update Manager / Key Vault / AI command comet bursts (supports curved Azure Arc link + pill labels)
   for (let i = commandBursts.length - 1; i >= 0; i--) {
     const b = commandBursts[i];
-    b.t += (b.speed || 0.012);
+    b.t += (b.speed || 0.012) * dtScale;
     if (b.t >= 1) {
-      if (b.onArrive) b.onArrive();
+      const arriveCb = b.onArrive;
       commandBursts.splice(i, 1);
+      if (arriveCb) arriveCb();
       continue;
     }
     const pointAt = (tVal) => {
@@ -5224,26 +5298,27 @@ function animateCanvas() {
 
     burstCtx.save();
 
-    // Foreground directional comet trail so the path from Control Plane -> VM is unmistakable
+    // Foreground directional comet trail with smooth per-segment alpha taper
     const trailStart = Math.max(0, b.t - 0.18);
     if (b.t > trailStart + 0.008) {
-      const tail = pointAt(trailStart);
-      const trailGrad = burstCtx.createLinearGradient(tail.x, tail.y, x, y);
-      trailGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-      trailGrad.addColorStop(1, b.color);
-      burstCtx.strokeStyle = trailGrad;
-      burstCtx.lineWidth = 4;
+      const steps = 12;
+      burstCtx.strokeStyle = b.color;
       burstCtx.lineCap = 'round';
       burstCtx.shadowBlur = 10;
       burstCtx.shadowColor = b.color;
-      burstCtx.beginPath();
-      const steps = 8;
-      for (let s = 0; s <= steps; s++) {
-        const pt = pointAt(trailStart + ((b.t - trailStart) * s) / steps);
-        if (s === 0) burstCtx.moveTo(pt.x, pt.y);
-        else burstCtx.lineTo(pt.x, pt.y);
+      let prevPt = pointAt(trailStart);
+      for (let s = 1; s <= steps; s++) {
+        const frac = s / steps;
+        const pt = pointAt(trailStart + (b.t - trailStart) * frac);
+        burstCtx.globalAlpha = frac * frac * 0.92;
+        burstCtx.lineWidth = 1.6 + 2.8 * frac;
+        burstCtx.beginPath();
+        burstCtx.moveTo(prevPt.x, prevPt.y);
+        burstCtx.lineTo(pt.x, pt.y);
+        burstCtx.stroke();
+        prevPt = pt;
       }
-      burstCtx.stroke();
+      burstCtx.globalAlpha = 1;
     }
 
     burstCtx.shadowBlur = 22;
@@ -5264,11 +5339,8 @@ function animateCanvas() {
       burstCtx.font = '700 10.5px "Segoe UI", system-ui, sans-serif';
       const tw = burstCtx.measureText(b.label).width + 20;
       const th = 22;
-      let pillX = x + 18;
-      if (pillX + tw > rect.width - 10) {
-        pillX = Math.max(8, x - 18 - tw);
-      }
-      const pillY = Math.max(6, Math.min(rect.height - th - 6, y - th / 2));
+      const pillX = Math.max(8, Math.min(rect.width - tw - 8, x - tw / 2));
+      const pillY = y - th - 16 < 6 ? Math.min(rect.height - th - 6, y + 16) : y - th - 16;
 
       burstCtx.shadowBlur = 14;
       burstCtx.shadowColor = isLight ? 'rgba(15, 23, 42, 0.24)' : 'rgba(0, 0, 0, 0.55)';
@@ -5291,8 +5363,7 @@ function animateCanvas() {
     burstCtx.restore();
   }
 
-  // Option 5: Target Reticle Lock + Precision Light-Lance (VM Power Actions)
-  const nowPerf = performance.now();
+  // Option 5: Target Reticle Lock + Arc-Length Precision Light-Lance (Deployments & VM Power Actions)
   const isLightMode = body.classList.contains('light-mode');
   for (let i = lanceEffects.length - 1; i >= 0; i--) {
     const ef = lanceEffects[i];
@@ -5302,7 +5373,8 @@ function animateCanvas() {
       !ef.srcEl ||
       !ef.srcEl.isConnected ||
       ef.runToken !== deploymentRunId ||
-      ef.launchMode !== mode
+      ef.launchMode !== mode ||
+      (ef.launchScenario && ef.launchScenario !== scenario)
     ) {
       if (!ef.applied && ef.onImpact) ef.onImpact();
       lanceEffects.splice(i, 1);
@@ -5316,19 +5388,24 @@ function animateCanvas() {
       continue;
     }
 
-    const impactPoint = 0.72;
-    const fade = raw > 0.82 ? Math.max(0, 1 - (raw - 0.82) / 0.18) : 1;
+    const impactPoint = 0.78;
+    const fade = raw > 0.86 ? Math.max(0, 1 - (raw - 0.86) / 0.14) : 1;
     const vmBox = relBox(ef.targetEl);
     const srcBox = relBox(ef.srcEl);
+    const lut = buildLanceLUT(ef);
+    const flightP = raw < impactPoint ? raw / impactPoint : 1;
+    const curU = raw < impactPoint
+      ? 0.3 * flightP + 0.7 * (0.5 - 0.5 * Math.cos(Math.PI * flightP))
+      : 1;
 
-    // Pulse cluster Arc Resource Bridge midway in Connected or Disconnected Mode
-    if ((ef.mode === 'connected' || ef.mode === 'disconnected') && ef.bridgeEl && !ef.arcHit && raw >= 0.36) {
+    // Pulse cluster Arc Resource Bridge at the exact instant the lance reaches it
+    if ((ef.mode === 'connected' || ef.mode === 'disconnected') && ef.bridgeEl && !ef.arcHit && curU >= lut.bridgeFrac) {
       ef.arcHit = true;
       pulseControlPlaneElement(ef.bridgeEl, 'arc-bridge-dispatch', 550);
     }
 
-    // 1) Animated Target Reticle Corner Brackets around the target VM
-    const pad = 4.5 + Math.sin(raw * Math.PI * 3) * 1.5;
+    // 1) Animated Target Reticle Corner Brackets around the target VM / Workload slot
+    const pad = 4.5 + Math.sin(raw * Math.PI * 3) * 1.4;
     const bx = vmBox.left - pad;
     const by = vmBox.top - pad;
     const bw = vmBox.w + pad * 2;
@@ -5380,60 +5457,67 @@ function animateCanvas() {
     );
     burstCtx.restore();
 
-    // 3) Fast Tapered Precision Light-Lance from Control Plane -> VM
+    // 3) Smooth Arc-Length Parameterized Precision Light-Lance from Control Plane -> Bridge -> VM
     if (raw < impactPoint) {
-      const u = easeInOutCubic(raw / impactPoint);
-      const tailU = Math.max(0, u - 0.28);
-      const pHead = sampleLancePath(ef, u);
-      const pTail = sampleLancePath(ef, tailU);
+      const tailSpan = Math.min(0.32, 210 / lut.total);
+      const tailU = Math.max(0, curU - tailSpan);
+      const pHead = sampleLanceLUT(lut, curU);
 
-      // Subtle faint guide trace ahead of the lance so the route through Arc is legible
+      // Subtle faint guide trace ahead of the lance so the route through Arc Resource Bridge is legible
       burstCtx.save();
       burstCtx.strokeStyle = ef.color;
-      burstCtx.globalAlpha = 0.16;
+      burstCtx.globalAlpha = isLightMode ? 0.24 : 0.18;
       burstCtx.lineWidth = 1.6;
       burstCtx.setLineDash([4, 5]);
       burstCtx.beginPath();
-      for (let s = 0; s <= 24; s++) {
-        const gp = sampleLancePath(ef, s / 24);
-        if (s === 0) burstCtx.moveTo(gp.x, gp.y);
-        else burstCtx.lineTo(gp.x, gp.y);
+      const guidePts = lut.pts;
+      for (let s = 0; s < guidePts.length; s++) {
+        if (s === 0) burstCtx.moveTo(guidePts[s].x, guidePts[s].y);
+        else burstCtx.lineTo(guidePts[s].x, guidePts[s].y);
       }
       burstCtx.stroke();
       burstCtx.restore();
 
-      if (u > tailU + 0.005) {
-        const grad = burstCtx.createLinearGradient(pTail.x, pTail.y, pHead.x, pHead.y);
-        grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-        grad.addColorStop(1, ef.color);
-
+      if (curU > tailU + 0.004) {
         burstCtx.save();
-        burstCtx.strokeStyle = grad;
-        burstCtx.lineWidth = 4.5;
+        burstCtx.strokeStyle = ef.color;
         burstCtx.lineCap = 'round';
         burstCtx.shadowBlur = 14;
         burstCtx.shadowColor = ef.color;
-        burstCtx.beginPath();
-        const segs = 14;
-        for (let s = 0; s <= segs; s++) {
-          const p = sampleLancePath(ef, tailU + ((u - tailU) * s) / segs);
-          if (s === 0) burstCtx.moveTo(p.x, p.y);
-          else burstCtx.lineTo(p.x, p.y);
+        const segs = 18;
+        let prevPt = sampleLanceLUT(lut, tailU);
+        for (let s = 1; s <= segs; s++) {
+          const f = s / segs;
+          const pt = sampleLanceLUT(lut, tailU + (curU - tailU) * f);
+          burstCtx.globalAlpha = Math.pow(f, 1.75);
+          burstCtx.lineWidth = 1.6 + 3.6 * f;
+          burstCtx.beginPath();
+          burstCtx.moveTo(prevPt.x, prevPt.y);
+          burstCtx.lineTo(pt.x, pt.y);
+          burstCtx.stroke();
+          prevPt = pt;
         }
-        burstCtx.stroke();
 
-        // Crisp directional lance arrowhead
-        const prev = sampleLancePath(ef, Math.max(0, u - 0.025));
+        // Crisp directional lance arrowhead + bright core using uniform Euclidean lookback
+        const lookbackU = Math.max(0, curU - Math.max(0.008, 12 / lut.total));
+        const prev = sampleLanceLUT(lut, lookbackU);
         const ang = Math.atan2(pHead.y - prev.y, pHead.x - prev.x);
+        burstCtx.globalAlpha = 1;
         burstCtx.translate(pHead.x, pHead.y);
         burstCtx.rotate(ang);
         burstCtx.fillStyle = ef.color;
         burstCtx.beginPath();
-        burstCtx.moveTo(7, 0);
+        burstCtx.moveTo(8, 0);
         burstCtx.lineTo(-5.5, -5.5);
         burstCtx.lineTo(-2.8, 0);
         burstCtx.lineTo(-5.5, 5.5);
         burstCtx.closePath();
+        burstCtx.fill();
+
+        burstCtx.shadowBlur = 0;
+        burstCtx.fillStyle = '#ffffff';
+        burstCtx.beginPath();
+        burstCtx.arc(0.5, 0, 2.3, 0, Math.PI * 2);
         burstCtx.fill();
         burstCtx.restore();
       }
@@ -5444,7 +5528,7 @@ function animateCanvas() {
       }
       // If WAN blocked, draw crisp red X flash at the break point
       if (ef.mode === 'blocked') {
-        const bp = sampleLancePath(ef, 1);
+        const bp = sampleLanceLUT(lut, 1);
         burstCtx.save();
         burstCtx.globalAlpha = fade;
         burstCtx.strokeStyle = '#e11d48';
