@@ -89,19 +89,29 @@
     <section class="sky-tier" aria-label="Microsoft Azure Cloud">
       <div id="cloudBox" class="azure-cloud-illustration">
         <div class="cloud-cp-top-header">
-          <div class="cloud-cp-badge">☁️ Microsoft Azure Public Cloud</div>
+          <div class="cloud-cp-badge">
+            <span class="cloud-cp-dot" aria-hidden="true"></span>
+            <span>Microsoft Azure Public Cloud</span>
+          </div>
           <div id="cloudDock" class="cloud-cp-header-dock">
             <div id="controlPlaneCapsule" class="unified-cp-title-pill" data-tip="Azure Control Plane|The unified management &amp; governance plane (Portal, ARM, Identity, Monitor, Security, Policy &amp; Updates). Runs in Azure Public Cloud when Connected, or transitions down onto your 3-Node Management Cluster when Disconnected!|icons/portal.svg">
-              <img src="icons/portal.svg" alt="" />
+              <svg class="cp-capsule-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M6.5 18.5h11a4.25 4.25 0 0 0 .64-8.45A5.75 5.75 0 0 0 7.08 8.3 4.75 4.75 0 0 0 6.5 18.5Z" fill="rgba(255,255,255,0.22)" stroke="#ffffff" stroke-width="1.75" stroke-linejoin="round"/>
+                <circle cx="9.25" cy="13.75" r="1.25" fill="#ffffff"/>
+                <circle cx="14.75" cy="13.75" r="1.25" fill="#ffffff"/>
+                <circle cx="12" cy="10.75" r="1.25" fill="#bae6fd"/>
+                <path d="M9.25 13.75h5.5M9.25 13.75 12 10.75l2.75 3" stroke="#ffffff" stroke-width="1.35" stroke-linecap="round"/>
+              </svg>
               <div class="unified-cp-title-text">
                 <strong>Azure Control Plane</strong>
                 <small id="cpLocationLabel">Unified Cloud Management &amp; Governance</small>
               </div>
             </div>
+            <span class="cloud-dock-offline-note">↓ Hosted on Local 3-Node Mgmt Cluster</span>
           </div>
-          <div id="cloudArcGateway" class="cloud-arc-status-pill" data-tip="Azure Arc Management Plane|Projects Azure Resource Manager (ARM) and governance policies down to your on-premises Azure Local clusters.|icons/azure-arc.svg">
+          <div id="cloudArcGateway" class="cloud-arc-status-pill" data-tip="Azure Arc Hybrid Projection|Extends Azure Resource Manager (ARM) and governance to your on-premises Azure Local clusters over outbound HTTPS (TCP 443) — no inbound firewall ports required.|icons/azure-arc.svg">
             <img src="icons/azure-arc.svg" alt="" />
-            <span>Arc Control Plane Active</span>
+            <span id="cloudArcGatewayText">Azure Arc · Outbound HTTPS 443</span>
           </div>
         </div>
 
@@ -235,7 +245,7 @@
 
     <!-- 3. UNIFIED ON-PREMISES ENVIRONMENT FRAME (Local Azure Services + Management Wing in Disconnected Mode + Tenant Workload Cluster(s)) -->
     <div id="sitesOuterFrame" class="sites-outer-frame">
-      <!-- Top Premises Header + Azure Arc Gateway -->
+      <!-- Top Premises Header -->
       <div class="premises-frame-header">
         <div class="premises-header-left">
           <div class="premises-location-pill">
@@ -243,11 +253,6 @@
             <span>ON-PREMISES · YOUR DATACENTER OR EDGE SITE</span>
           </div>
           <span class="premises-frame-sub">Azure Services running locally on your physical cluster hardware</span>
-        </div>
-
-        <div id="arcBridgeBadge" class="arc-gateway-badge" data-tip="Azure Arc Bridge|Built-in bridge running on your cluster that connects local hardware and services to the Azure Control Plane (in Azure or on your local Management Cluster).|icons/azure-arc.svg">
-          <img src="icons/azure-arc.svg" alt="Azure Arc" />
-          <strong id="arcBridgeText">Azure Arc</strong>
         </div>
       </div>
 
@@ -320,6 +325,13 @@
             <span class="storage-toggle-lbl">Storage:</span>
             <button type="button" class="stg-btn active" data-stg-mode="s2d">S2D Only (&lt;1ms)</button>
             <button type="button" class="stg-btn" data-stg-mode="san">SAN Only (&lt;5ms)</button>
+          </div>
+          <div id="arcBridgeBadgeRack" class="arc-gateway-badge arc-resource-bridge-pill" data-tip="Azure Arc Resource Bridge &amp; Custom Location|Prepackaged appliance VM (&lt;instance&gt;-arcbridge) running on this stretched Rack-Aware cluster. Hosts the Custom Location and Kubernetes cluster extensions that receive ARM commands to provision, start, stop, and restart Azure Local VMs and AKS clusters.|icons/azure-arc.svg">
+            <img src="icons/azure-arc.svg" alt="Azure Arc Resource Bridge" />
+            <div class="arc-rb-text">
+              <strong id="arcBridgeTextRack">Arc Resource Bridge</strong>
+              <small id="arcBridgeSubRack">Custom Location</small>
+            </div>
           </div>
         </div>
         <span id="rackAwareMetaText" class="ra-meta">2 Local Availability Zones · Zero Data Loss</span>
@@ -470,6 +482,14 @@
                   <button type="button" class="stg-btn" data-stg-mode="both">S2D + SAN</button>
                 </div>
               </div>
+
+              <div id="arcBridgeBadge" class="arc-gateway-badge arc-resource-bridge-pill" data-tip="Azure Arc Resource Bridge &amp; Custom Location|Prepackaged virtual appliance VM (&lt;instance&gt;-arcbridge) running directly on this Azure Local cluster in both Connected and Disconnected modes. Hosts the Custom Location and cluster extensions that execute ARM VM create/start/stop/restart and AKS Arc operations locally.|icons/azure-arc.svg">
+                <img src="icons/azure-arc.svg" alt="Azure Arc Resource Bridge" />
+                <div class="arc-rb-text">
+                  <strong id="arcBridgeText">Arc Resource Bridge</strong>
+                  <small id="arcBridgeSub">Custom Location</small>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -499,9 +519,9 @@
                   </div>
 
                   <div class="cluster-rail-row compute-rail-row">
-                    <div class="cluster-rail-head compute-tone">
+                    <div class="cluster-rail-head compute-tone" data-tip="Arc-Enabled Physical Hosts (Nodes 1–4)|Each physical Azure Local server runs the Azure Connected Machine agent for host inventory, health telemetry, Azure Policy, Defender, and Azure Update Manager lifecycle updates.|icons/azure-arc.svg">
                       <strong>Compute</strong>
-                      <small id="primaryComputeRailSub">Nodes 1–4 Hardware</small>
+                      <small id="primaryComputeRailSub">Arc-Enabled Nodes 1–4</small>
                     </div>
                     <div class="cluster-rail-body">
                       <div id="primaryNodesRow" class="physical-servers-row cols-4"></div>
@@ -556,9 +576,12 @@
                 </div>
               </div>
 
-              <div id="arcBridgeBadge2" class="arc-gateway-badge" data-tip="Azure Arc Bridge (Site 2)|Connects your second Azure Local site directly to the unified Azure Control Plane.|icons/azure-arc.svg">
-                <img src="icons/azure-arc.svg" alt="Azure Arc" />
-                <strong id="arcBridgeText2">Azure Arc</strong>
+              <div id="arcBridgeBadge2" class="arc-gateway-badge arc-resource-bridge-pill" data-tip="Azure Arc Resource Bridge &amp; Custom Location (Site B)|Dedicated Arc Resource Bridge appliance VM and Custom Location running on Site B's cluster to project and orchestrate Site B VMs and AKS workloads via ARM.|icons/azure-arc.svg">
+                <img src="icons/azure-arc.svg" alt="Azure Arc Resource Bridge" />
+                <div class="arc-rb-text">
+                  <strong id="arcBridgeText2">Arc Resource Bridge</strong>
+                  <small id="arcBridgeSub2">Custom Location</small>
+                </div>
               </div>
             </div>
           </div>
@@ -585,9 +608,9 @@
                   </div>
 
                   <div class="cluster-rail-row compute-rail-row">
-                    <div class="cluster-rail-head compute-tone">
+                    <div class="cluster-rail-head compute-tone" data-tip="Arc-Enabled Physical Hosts (Site B)|Each physical Azure Local server on Site B runs the Azure Connected Machine agent for host health, Policy, and lifecycle updates.|icons/azure-arc.svg">
                       <strong>Compute</strong>
-                      <small id="secondaryComputeRailSub">Nodes 1–2 Hardware</small>
+                      <small id="secondaryComputeRailSub">Arc-Enabled Nodes 1–2</small>
                     </div>
                     <div class="cluster-rail-body">
                       <div id="secondaryNodesRow" class="physical-servers-row cols-2"></div>

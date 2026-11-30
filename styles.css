@@ -866,16 +866,35 @@ body.cable-cut .azure-cloud-illustration {
 .cloud-cp-badge {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 0.78rem;
+  gap: 8px;
+  font-size: 0.74rem;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.07em;
   color: #bae6fd;
-  padding: 6px 12px;
+  padding: 6px 14px;
   border-radius: 999px;
   background: rgba(14, 165, 233, 0.14);
-  border: 1px solid rgba(56, 189, 248, 0.32);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+}
+
+.cloud-cp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8;
+  flex-shrink: 0;
+}
+
+body.cable-cut .cloud-cp-dot {
+  background: #f43f5e;
+  box-shadow: 0 0 8px #f43f5e;
+}
+
+body.disconnected .cloud-cp-dot {
+  background: #94a3b8;
+  box-shadow: none;
 }
 
 .cloud-cp-header-dock,
@@ -885,6 +904,27 @@ body.cable-cut .azure-cloud-illustration {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+body.disconnected .cloud-cp-header-dock {
+  min-height: 30px;
+}
+
+.cloud-dock-offline-note {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #94a3b8;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px dashed rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.35);
+}
+
+body.disconnected .cloud-dock-offline-note {
+  display: inline-flex;
 }
 
 .unified-cp-title-pill {
@@ -913,10 +953,12 @@ body.disconnected .unified-cp-title-pill {
     inset 0 1px 10px rgba(255, 255, 255, 0.35);
 }
 
-.unified-cp-title-pill img {
+.unified-cp-title-pill img,
+.unified-cp-title-pill .cp-capsule-icon {
   width: 26px;
   height: 26px;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35));
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.3));
 }
 
 .unified-cp-title-text strong {
@@ -947,6 +989,19 @@ body.disconnected .unified-cp-title-pill {
   font-weight: 700;
   color: #6ee7b7;
   cursor: pointer;
+  transition: background 0.3s ease, border-color 0.3s ease, color 0.3s ease;
+}
+
+body.cable-cut .cloud-arc-status-pill {
+  background: rgba(244, 63, 94, 0.16);
+  border-color: rgba(251, 113, 133, 0.55);
+  color: #fda4af;
+}
+
+body.disconnected .cloud-arc-status-pill {
+  background: rgba(148, 163, 184, 0.12);
+  border-color: rgba(148, 163, 184, 0.32);
+  color: #cbd5e1;
 }
 
 .cloud-arc-status-pill img {
@@ -1569,8 +1624,10 @@ body.scenario-rack-aware .secondary-site-building {
   flex-wrap: wrap;
 }
 
-/* In Rack-Aware mode, controls & storage bar are shared across the stretched cluster */
-body.scenario-rack-aware .site-inline-controls {
+/* In Rack-Aware mode, controls, storage bar & single Arc Resource Bridge are shared across the stretched cluster */
+body.scenario-rack-aware .site-inline-controls,
+body.scenario-rack-aware #arcBridgeBadge,
+body.scenario-rack-aware #arcBridgeBadge2 {
   display: none !important;
 }
 
@@ -1639,6 +1696,52 @@ body.scenario-rack-aware #secondaryStorageStack {
 .arc-gateway-badge strong {
   font-size: 0.8rem;
   color: #e0f2fe;
+}
+
+.arc-resource-bridge-pill {
+  gap: 8px;
+  padding: 5px 12px 5px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(14, 38, 78, 0.94), rgba(10, 26, 56, 0.96));
+  border: 1.5px solid rgba(56, 189, 248, 0.52);
+  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.14);
+}
+
+.arc-resource-bridge-pill img {
+  width: 21px;
+  height: 21px;
+}
+
+.arc-rb-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.12;
+  text-align: left;
+}
+
+.arc-rb-text strong {
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.arc-rb-text small {
+  font-size: 0.63rem;
+  font-weight: 700;
+  color: #7dd3fc;
+}
+
+body.disconnected .arc-resource-bridge-pill {
+  border-color: rgba(251, 191, 36, 0.6);
+  background: linear-gradient(135deg, rgba(46, 30, 10, 0.92), rgba(28, 19, 8, 0.96));
+}
+
+body.disconnected .arc-rb-text strong {
+  color: #fef3c7;
+}
+
+body.disconnected .arc-rb-text small {
+  color: #fbbf24;
 }
 
 .replica-freq-badge {
@@ -1768,7 +1871,8 @@ body.disconnected #secondarySiteBox {
   padding: 6px 12px;
 }
 
-.mgmt-cp-header-dock .unified-cp-title-pill img {
+.mgmt-cp-header-dock .unified-cp-title-pill img,
+.mgmt-cp-header-dock .unified-cp-title-pill .cp-capsule-icon {
   width: 21px;
   height: 21px;
 }
@@ -3638,14 +3742,42 @@ body.light-mode .cloud-cp-top-header {
   border-bottom-color: rgba(14, 165, 233, 0.24);
 }
 body.light-mode .cloud-cp-badge {
-  background: #e0f2fe;
+  background: #ffffff;
   border-color: rgba(2, 132, 199, 0.35);
   color: #0369a1;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.08);
+}
+body.light-mode .cloud-cp-dot {
+  background: #0284c7;
+  box-shadow: 0 0 8px rgba(2, 132, 199, 0.65);
+}
+body.light-mode.cable-cut .cloud-cp-dot {
+  background: #e11d48;
+  box-shadow: 0 0 8px rgba(225, 29, 72, 0.55);
+}
+body.light-mode.disconnected .cloud-cp-dot {
+  background: #94a3b8;
+  box-shadow: none;
+}
+body.light-mode .cloud-dock-offline-note {
+  background: rgba(241, 245, 249, 0.9);
+  border-color: rgba(100, 116, 139, 0.35);
+  color: #475569;
 }
 body.light-mode .cloud-arc-status-pill {
   background: #ecfdf5;
   border-color: rgba(16, 185, 129, 0.45);
   color: #047857;
+}
+body.light-mode.cable-cut .cloud-arc-status-pill {
+  background: #fff1f2;
+  border-color: rgba(244, 63, 94, 0.5);
+  color: #be123c;
+}
+body.light-mode.disconnected .cloud-arc-status-pill {
+  background: #f1f5f9;
+  border-color: rgba(148, 163, 184, 0.45);
+  color: #475569;
 }
 body.light-mode .icon-orb.cp-service-orb {
   background: #ffffff;
@@ -3839,6 +3971,34 @@ body.light-mode .arc-gateway-badge {
   border-color: rgba(2, 132, 199, 0.35);
 }
 body.light-mode .arc-gateway-badge strong { color: #0369a1; }
+
+body.light-mode .arc-resource-bridge-pill {
+  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+  border-color: rgba(2, 132, 199, 0.48);
+  box-shadow: 0 3px 10px rgba(2, 132, 199, 0.1);
+}
+
+body.light-mode .arc-rb-text strong {
+  color: #0c4a6e;
+}
+
+body.light-mode .arc-rb-text small {
+  color: #0284c7;
+}
+
+body.light-mode.disconnected .arc-resource-bridge-pill {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border-color: rgba(217, 119, 6, 0.55);
+  box-shadow: 0 3px 10px rgba(217, 119, 6, 0.12);
+}
+
+body.light-mode.disconnected .arc-rb-text strong {
+  color: #92400e;
+}
+
+body.light-mode.disconnected .arc-rb-text small {
+  color: #b45309;
+}
 
 body.light-mode .replica-freq-badge {
   background: #ecfdf5;
@@ -6386,7 +6546,8 @@ body.light-mode .aks-pod-replica-controls select {
     max-width: 100%;
     padding: 10px 12px;
   }
-  .unified-cp-title-pill img {
+  .unified-cp-title-pill img,
+  .unified-cp-title-pill .cp-capsule-icon {
     flex-shrink: 0;
   }
   .unified-cp-services-grid {

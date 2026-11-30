@@ -33,9 +33,50 @@ const subheadText = document.getElementById('subheadText');
 const cpLocationLabel = document.getElementById('cpLocationLabel');
 const arcBridgeBadge = document.getElementById('arcBridgeBadge');
 const arcBridgeBadge2 = document.getElementById('arcBridgeBadge2');
+const arcBridgeBadgeRack = document.getElementById('arcBridgeBadgeRack');
 const arcBridgeText = document.getElementById('arcBridgeText');
 const arcBridgeText2 = document.getElementById('arcBridgeText2');
+const arcBridgeTextRack = document.getElementById('arcBridgeTextRack');
+const arcBridgeSub = document.getElementById('arcBridgeSub');
+const arcBridgeSub2 = document.getElementById('arcBridgeSub2');
+const arcBridgeSubRack = document.getElementById('arcBridgeSubRack');
+const cloudArcGatewayText = document.getElementById('cloudArcGatewayText');
 const dcStatusSub = document.getElementById('dcStatusSub');
+
+function getPrimaryResourceBridgeEl() {
+  if (scenario === 'rack-aware' && arcBridgeBadgeRack && arcBridgeBadgeRack.getBoundingClientRect().width > 20) {
+    return arcBridgeBadgeRack;
+  }
+  return arcBridgeBadge;
+}
+
+function getResourceBridgeForElement(el) {
+  if (scenario === 'rack-aware' && arcBridgeBadgeRack && arcBridgeBadgeRack.getBoundingClientRect().width > 20) {
+    return arcBridgeBadgeRack;
+  }
+  if (el && el.closest('#secondarySiteBox') && arcBridgeBadge2 && arcBridgeBadge2.getBoundingClientRect().width > 20) {
+    return arcBridgeBadge2;
+  }
+  return getPrimaryResourceBridgeEl();
+}
+
+function syncArcBridgePresentation() {
+  const isDisc = mode === 'disconnected';
+  const rbSub = isDisc
+    ? 'Local Custom Location'
+    : (cableCut ? 'Offline Survival (Up to 30 Days)' : 'Custom Location');
+  [arcBridgeText, arcBridgeText2, arcBridgeTextRack].forEach(el => {
+    if (el) el.textContent = 'Arc Resource Bridge';
+  });
+  [arcBridgeSub, arcBridgeSub2, arcBridgeSubRack].forEach(el => {
+    if (el) el.textContent = rbSub;
+  });
+  if (cloudArcGatewayText) {
+    cloudArcGatewayText.textContent = isDisc
+      ? 'Air-Gapped · Cloud Unused'
+      : (cableCut ? 'WAN Link Cut · Sync Paused' : 'Azure Arc · Outbound HTTPS 443');
+  }
+}
 
 const cloudDock = document.getElementById('cloudDock');
 const localMgmtDock = document.getElementById('localMgmtDock');
@@ -363,7 +404,7 @@ function triggerVmPowerAction(pill, action, clickedBtn) {
     lanceEffects.push({
       mode: 'blocked',
       srcEl: cpEl,
-      bridgeEl: arcBridgeBadge,
+      bridgeEl: getResourceBridgeForElement(pill),
       targetEl: pill,
       color: '#e11d48',
       pendingText: `✕ WAN CUT · ${action.toUpperCase()} BLOCKED`,
@@ -376,7 +417,7 @@ function triggerVmPowerAction(pill, action, clickedBtn) {
       onImpact: () => {
         showToast(
           `Cloud ${action[0].toUpperCase() + action.slice(1)} Blocked (Internet Cut)`,
-          `${vmName} keeps running locally, but Azure Portal / ARM commands cannot reach the cluster until the internet link is restored (or use Disconnected Mode's local management cluster).`,
+          `${vmName} keeps running locally, but Azure Portal / ARM commands cannot reach the cluster's Arc Resource Bridge until the internet link is restored (or use Disconnected Mode's local management cluster).`,
           'icons/azure-arc.svg'
         );
       }
@@ -403,11 +444,8 @@ function triggerVmPowerAction(pill, action, clickedBtn) {
 
   const runToken = deploymentRunId;
   const launchMode = mode;
-  const inSecondarySite = Boolean(pill.closest('#secondarySiteBox'));
   const inAsrCloud = Boolean(pill.closest('#asrCloudVmSlot'));
-  const targetBridge = (inSecondarySite && arcBridgeBadge2 && arcBridgeBadge2.getBoundingClientRect().width > 20)
-    ? arcBridgeBadge2
-    : arcBridgeBadge;
+  const targetBridge = getResourceBridgeForElement(pill);
 
   const finalizeOnVm = () => {
     if (!pill.isConnected || runToken !== deploymentRunId || launchMode !== mode) {
@@ -419,7 +457,9 @@ function triggerVmPowerAction(pill, action, clickedBtn) {
 
     const viaLabel = inAsrCloud
       ? 'Azure Control Plane'
-      : (mode === 'disconnected' ? 'Local Management Cluster (ARM)' : 'Azure Control Plane & Arc');
+      : (mode === 'disconnected'
+        ? 'Local Management Cluster → Arc Resource Bridge'
+        : 'Azure Control Plane → Arc Resource Bridge');
     const hostLabel = getHostColumnFromElement(pill)?.querySelector('.node-id-label')?.textContent || 'cluster host';
 
     if (action === 'stop') {
@@ -502,22 +542,24 @@ function triggerVmPowerAction(pill, action, clickedBtn) {
     return;
   }
 
-  // Case B: Disconnected Mode — Local 3-Node Management Cluster (ARM & CLI) -> Workload Cluster VM
+  // Case B: Disconnected Mode — Local 3-Node Management Cluster (ARM & CLI) -> Cluster Arc Resource Bridge -> VM
   if (mode === 'disconnected' && mgmtClusterBox && mgmtClusterBox.getBoundingClientRect().width > 60) {
     const srcEl = mgmtArmOrb || mgmtClusterBox;
     pulseControlPlaneElement(srcEl, 'cp-orb-dispatch', 850);
     lanceEffects.push({
       mode: 'disconnected',
       srcEl,
+      bridgeEl: targetBridge,
       targetEl: pill,
       color: actionMeta.color,
       pendingText: `${actionMeta.icon} ${actionMeta.ing}…`,
       doneText: `✓ ${actionMeta.past.toUpperCase()}`,
       start: performance.now(),
-      duration: 1250,
+      duration: 1320,
       runToken,
       launchMode,
       applied: false,
+      arcHit: false,
       onImpact: finalizeOnVm
     });
     return;
@@ -687,7 +729,7 @@ function buildStandardPrimaryCluster() {
   }
   primaryNodesRow.className = 'physical-servers-row cols-4';
   primaryNodesRow.innerHTML = '';
-  if (primaryComputeRailSub) primaryComputeRailSub.textContent = 'Nodes 1–4 Hardware';
+  if (primaryComputeRailSub) primaryComputeRailSub.textContent = 'Arc-Enabled Nodes 1–4';
 
   for (let i = 1; i <= 4; i++) {
     const cpuLbl = i === 4 ? 'CPU & GPU' : 'CPU';
@@ -711,7 +753,7 @@ function buildHvReplicaSite2Cluster() {
   secondaryNodesRow.className = `physical-servers-row cols-${hvSite2Nodes}`;
   secondaryNodesRow.innerHTML = '';
   if (secondaryComputeRailSub) {
-    secondaryComputeRailSub.textContent = hvSite2Nodes === 1 ? 'Node 1 Hardware' : `Nodes 1–${hvSite2Nodes} Hardware`;
+    secondaryComputeRailSub.textContent = hvSite2Nodes === 1 ? 'Arc-Enabled Node 1' : `Arc-Enabled Nodes 1–${hvSite2Nodes}`;
   }
   secondaryClusterTitle.textContent = `${hvSite2Nodes}-Node Cluster`;
   if (scenario === 'hvreplica') {
@@ -787,7 +829,7 @@ function buildRackAwareClusters() {
   primaryNodesRow.innerHTML = '';
   secondaryNodesRow.innerHTML = '';
 
-  const hwLabel = rackNodesPerZone === 1 ? 'Node 1 Hardware' : `Nodes 1–${rackNodesPerZone} Hardware`;
+  const hwLabel = rackNodesPerZone === 1 ? 'Arc-Enabled Node 1' : `Arc-Enabled Nodes 1–${rackNodesPerZone}`;
   if (primaryComputeRailSub) primaryComputeRailSub.textContent = hwLabel;
   if (secondaryComputeRailSub) secondaryComputeRailSub.textContent = hwLabel;
 
@@ -1068,8 +1110,7 @@ function setMode(nextMode, initiator = 'scenario') {
       headlineText.textContent = 'Fully Air-Gapped: Apps, data, and control plane in your datacenter';
       subheadText.innerHTML = 'Zero internet required — your <strong>3-Node Management Cluster</strong> integrates with separate local <strong>AD &amp; AD FS</strong> to govern workload clusters.';
     }
-    arcBridgeText.textContent = 'Local Mgmt';
-    if (arcBridgeText2) arcBridgeText2.textContent = 'Local Mgmt';
+    syncArcBridgePresentation();
     dcStatusSub.textContent = 'Tenant Workload Cluster · Managed by your local 3-Node Management Cluster';
     const sqlSub = document.getElementById('sqlServiceSub');
     const aiSub = document.getElementById('aiServiceSub');
@@ -1094,8 +1135,7 @@ function setMode(nextMode, initiator = 'scenario') {
       headlineText.textContent = 'Apps and data run in your datacenter — managed from Azure';
       subheadText.innerHTML = 'Click any icon to learn more, deploy a local VM on the cluster, or launch an interactive demo from <strong>Scenarios &amp; Demos</strong>.';
     }
-    arcBridgeText.textContent = 'Azure Arc';
-    if (arcBridgeText2) arcBridgeText2.textContent = 'Azure Arc';
+    syncArcBridgePresentation();
     dcStatusSub.textContent = 'All VMs, containers & data stay on your hardware';
     const sqlSub = document.getElementById('sqlServiceSub');
     const aiSub = document.getElementById('aiServiceSub');
@@ -1644,9 +1684,7 @@ function clearAllScenarioStates() {
   primaryClusterTitle.textContent = '4-Node Cluster';
   primaryClusterSub.textContent = '';
   primaryClusterBadge.textContent = '';
-  const arcLbl = mode === 'disconnected' ? 'Local Mgmt' : 'Azure Arc';
-  arcBridgeText.textContent = arcLbl;
-  if (arcBridgeText2) arcBridgeText2.textContent = arcLbl;
+  syncArcBridgePresentation();
   buildStandardPrimaryCluster();
   applyClusterStorageMode(1, site1StorageMode, false);
 }
@@ -2171,7 +2209,7 @@ function renderScenarioControlBar() {
       cableCut = !cableCut;
       trackScenarioStep(cableCut ? 'Sever WAN Link' : 'Restore WAN Link');
       body.classList.toggle('cable-cut', cableCut);
-      arcBridgeText.textContent = cableCut ? 'Offline Survival (Up to 30 Days)' : 'Connected via Azure Arc';
+      syncArcBridgePresentation();
       renderScenarioControlBar();
       showToast(
         cableCut ? 'Internet Disconnected — VMs Still Running!' : 'Internet Link Restored',
@@ -2341,7 +2379,7 @@ function renderScenarioControlBar() {
       cableCut = (action === 'cut');
       trackScenarioStep(cableCut ? 'Sever WAN Link' : 'Restore WAN Link');
       body.classList.toggle('cable-cut', cableCut);
-      arcBridgeText.textContent = cableCut ? 'Offline Survival (Up to 30 Days)' : 'Connected via Azure Arc';
+      syncArcBridgePresentation();
       renderScenarioControlBar();
       showToast(
         cableCut ? 'Internet Disconnected — VMs Still Running!' : 'Internet Link Restored',
@@ -3033,7 +3071,8 @@ function downloadClusterUpdateOnce(onPackageReady) {
   }
 
   const cpOrigin = getCloudConduitOrigin();
-  const arcBridgePt = relCenter(arcBridgeBadge);
+  const arcTargetEl = getPrimaryResourceBridgeEl();
+  const arcBridgePt = relCenter(arcTargetEl);
   const midY = (cpOrigin.y + arcBridgePt.y) / 2;
 
   primaryClusterBadge.textContent = '☁️ Downloading AzLoc v2610 + OEM SBE Update Package from Azure via Azure Arc...';
@@ -3637,10 +3676,11 @@ function deploySimulatedWorkload(type, replicaCount = 6, onComplete = null) {
     target = targets[0].box;
   }
 
+  const targetBridge = getResourceBridgeForElement(target);
+  const bridgePt = relCenter(targetBridge);
   const from = (mode === 'disconnected' && mgmtClusterBox && mgmtClusterBox.getBoundingClientRect().height > 60)
     ? getMgmtConduitOrigin()
     : getCloudConduitOrigin();
-  const to = relCenter(target);
   const color = mode === 'connected' ? '#38bdf8' : '#fbbf24';
   const runId = deploymentRunId;
   const launchScenario = scenario;
@@ -3660,73 +3700,97 @@ function deploySimulatedWorkload(type, replicaCount = 6, onComplete = null) {
   }
 
   const deployMeta = DEPLOYMENT_OPTIONS.find(option => option.id === type);
+  const deployTitle = (deployMeta ? deployMeta.title : type).toUpperCase();
   const deployLabelPrefix = mode === 'disconnected' ? '+ LOCAL ARM: DEPLOY' : '+ ARM: DEPLOY';
-  commandBursts.push({
-    sx: from.x,
-    sy: from.y,
-    tx: to.x,
-    ty: to.y,
-    t: 0,
-    speed: 0.016,
-    color,
-    label: `${deployLabelPrefix} ${(deployMeta ? deployMeta.title : type).toUpperCase()}`,
-    onArrive: () => {
-      if (runId !== deploymentRunId || launchScenario !== scenario || launchMode !== mode) {
-        showToast('Deployment Canceled', 'The mode or scenario changed before placement completed, so no workload was added.', 'icons/azure-arc.svg');
+  const finishPlacement = () => {
+    if (runId !== deploymentRunId || launchScenario !== scenario || launchMode !== mode) {
+      showToast('Deployment Canceled', 'The mode or scenario changed before placement completed, so no workload was added.', 'icons/azure-arc.svg');
+      return;
+    }
+    let destinationHost = getHostColumnFromElement(target);
+    if (type === 'aks-pods') {
+      const workers = getDeploymentTargets().flatMap(item => Array.from(item.box.querySelectorAll('.vm-pill.aks[data-workload-kind="aks-node"]')));
+      if (!workers.length) {
+        showToast('No AKS Worker Available', 'Bring an AKS worker online before adding application pods.', 'icons/aks.svg');
         return;
       }
-      let destinationHost = getHostColumnFromElement(target);
-      if (type === 'aks-pods') {
-        const workers = getDeploymentTargets().flatMap(item => Array.from(item.box.querySelectorAll('.vm-pill.aks[data-workload-kind="aks-node"]')));
-        if (!workers.length) {
-          showToast('No AKS Worker Available', 'Bring an AKS worker online before adding application pods.', 'icons/aks.svg');
-          return;
-        }
-        const count = Math.max(1, Math.min(24, Number(replicaCount) || 6));
-        for (let index = 0; index < count; index++) {
-          workers.sort((a, b) => getWorkerPodCount(a) - getWorkerPodCount(b));
-          createAksPod(workers[0]);
-        }
-        showToast(
-          `${count} AKS Pods Scheduled`,
-          `The illustrative scheduler balanced replicas across ${workers.length} eligible worker nodes (placement skew at most one). Real Kubernetes placement depends on capacity and topology-spread constraints.`,
-          'icons/aks.svg'
-        );
-      } else {
-        const hostTargets = getDeploymentTargets();
-        if (!hostTargets.length) {
-          showToast('No Online Host Available', 'Bring a physical host online before placing a workload.', 'icons/azure-local.svg');
-          if (onComplete) onComplete(null);
-          return;
-        }
-        const name = nextWorkloadName(type);
-        const workload = createVmPillElement({
-          name,
-          icon: type === 'aks-node' ? 'icons/aks.svg' : (type === 'avd-host' ? 'icons/avd.svg' : 'icons/vm.svg'),
-          cls: type === 'aks-node' ? 'aks' : '',
-          kind: type,
-          extraClass: type === 'confidential-vm' ? 'confidential-vm' : '',
-          replicable: type === 'vm',
-          initialPods: 0,
-          removable: true
-        });
-        workload.style.animation = 'spawnPop 0.5s cubic-bezier(0.22, 1, 0.36, 1)';
-        hostTargets.sort((a, b) => a.box.querySelectorAll(':scope > .vm-pill').length - b.box.querySelectorAll(':scope > .vm-pill').length);
-        const destination = hostTargets.find(item => item.column === destinationHost) || hostTargets[0];
-        destination.box.appendChild(workload);
-        destinationHost = destination.column;
-        if (type === 'confidential-vm') workload.classList.add('cvm-key-waiting');
-        showToast(
-          `${DEPLOYMENT_OPTIONS.find(option => option.id === type)?.title} Deployed`,
-          `${name} was added to ${destinationHost.querySelector('.node-id-label')?.textContent || 'an online host'} in this browser simulation. No Azure resource was created.`,
-          type === 'aks-node' ? 'icons/aks.svg' : 'icons/vm.svg'
-        );
+      const count = Math.max(1, Math.min(24, Number(replicaCount) || 6));
+      for (let index = 0; index < count; index++) {
+        workers.sort((a, b) => getWorkerPodCount(a) - getWorkerPodCount(b));
+        createAksPod(workers[0]);
       }
+      showToast(
+        `${count} AKS Pods Scheduled`,
+        `Arc Resource Bridge & AKS Arc scheduled ${count} replicas across ${workers.length} eligible worker nodes.`,
+        'icons/aks.svg'
+      );
+    } else {
+      const hostTargets = getDeploymentTargets();
+      if (!hostTargets.length) {
+        showToast('No Online Host Available', 'Bring a physical host online before placing a workload.', 'icons/azure-local.svg');
+        if (onComplete) onComplete(null);
+        return;
+      }
+      const name = nextWorkloadName(type);
+      const workload = createVmPillElement({
+        name,
+        icon: type === 'aks-node' ? 'icons/aks.svg' : (type === 'avd-host' ? 'icons/avd.svg' : 'icons/vm.svg'),
+        cls: type === 'aks-node' ? 'aks' : '',
+        kind: type,
+        extraClass: type === 'confidential-vm' ? 'confidential-vm' : '',
+        replicable: type === 'vm',
+        initialPods: 0,
+        removable: true
+      });
+      workload.style.animation = 'spawnPop 0.5s cubic-bezier(0.22, 1, 0.36, 1)';
+      hostTargets.sort((a, b) => a.box.querySelectorAll(':scope > .vm-pill').length - b.box.querySelectorAll(':scope > .vm-pill').length);
+      const destination = hostTargets.find(item => item.column === destinationHost) || hostTargets[0];
+      destination.box.appendChild(workload);
+      destinationHost = destination.column;
+      if (type === 'confidential-vm') workload.classList.add('cvm-key-waiting');
+      showToast(
+        `${DEPLOYMENT_OPTIONS.find(option => option.id === type)?.title} Deployed`,
+        `Arc Resource Bridge provisioned ${name} on ${destinationHost.querySelector('.node-id-label')?.textContent || 'an online host'} via your cluster's Custom Location.`,
+        type === 'aks-node' ? 'icons/aks.svg' : 'icons/vm.svg'
+      );
+    }
 
-      updateContainerLoads(primaryNodesRow);
-      updateContainerLoads(secondaryNodesRow);
-      if (scenario === 'hvreplica' && hvReplicationOn && !site1Offline) renderHvSite2StandbyState();
-      if (onComplete) onComplete(destinationHost);
+    updateContainerLoads(primaryNodesRow);
+    updateContainerLoads(secondaryNodesRow);
+    if (scenario === 'hvreplica' && hvReplicationOn && !site1Offline) renderHvSite2StandbyState();
+    if (onComplete) onComplete(destinationHost);
+  };
+
+  commandBursts.push({
+    curve: true,
+    p0: from,
+    p1: { x: from.x, y: (from.y + bridgePt.y) / 2 },
+    p2: { x: bridgePt.x, y: (from.y + bridgePt.y) / 2 },
+    p3: bridgePt,
+    t: 0,
+    speed: 0.026,
+    color,
+    label: `${deployLabelPrefix} ${deployTitle}`,
+    onArrive: () => {
+      if (runId !== deploymentRunId || launchScenario !== scenario || launchMode !== mode) {
+        finishPlacement();
+        return;
+      }
+      pulseControlPlaneElement(targetBridge, 'arc-bridge-dispatch', 600);
+      const curBridge = relCenter(targetBridge);
+      const curTo = relCenter(target);
+      commandBursts.push({
+        curve: true,
+        p0: curBridge,
+        p1: { x: curBridge.x, y: (curBridge.y + curTo.y) / 2 },
+        p2: { x: curTo.x, y: (curBridge.y + curTo.y) / 2 },
+        p3: curTo,
+        t: 0,
+        speed: 0.032,
+        color,
+        label: `↳ CUSTOM LOCATION · ${deployTitle}`,
+        onArrive: finishPlacement
+      });
     }
   });
   return true;
@@ -4080,7 +4144,8 @@ function advanceSovereignRagStep() {
   const aksNode3 = primaryWorkloadsRow?.querySelector('[data-vm-name="AKS-Node-03"]');
   const sqlVm = primaryWorkloadsRow?.querySelector('[data-vm-name="SQL-Srv-01"]');
   const foundryVm = primaryWorkloadsRow?.querySelector('[data-vm-name="Foundry-AI-01"]');
-  const controlOriginEl = (mode === 'disconnected' && mgmtClusterBox) ? mgmtClusterBox : arcBridgeBadge;
+  const primaryRb = getPrimaryResourceBridgeEl();
+  const controlOriginEl = (mode === 'disconnected' && mgmtClusterBox) ? mgmtClusterBox : primaryRb;
 
   aiScenarioBusy = true;
   renderRagVisualStage();
@@ -4250,7 +4315,8 @@ function advanceEdgeVisionStep() {
 
   if (visionStep === 0) {
     const cpOrigin = getCloudConduitOrigin();
-    const arcPt = relCenter(arcBridgeBadge);
+    const primaryRb = getPrimaryResourceBridgeEl();
+    const arcPt = relCenter(primaryRb);
     const midY = (cpOrigin.y + arcPt.y) / 2;
     commandBursts.push({
       curve: true,
@@ -4264,7 +4330,7 @@ function advanceEdgeVisionStep() {
       label: 'INSTALL CAMERA AI',
       onArrive: () => {
         if (runId !== aiScenarioRunId || scenario !== 'edge-vision') return;
-        runAiBurst(arcBridgeBadge, cols[3] || aksNode3, '#0284c7', 'START ON GPU NODE 4', runId, 'edge-vision', () => {
+        runAiBurst(primaryRb, cols[3] || aksNode3, '#0284c7', 'START ON GPU NODE 4', runId, 'edge-vision', () => {
           let viPill = primaryWorkloadsRow?.querySelector('[data-vm-name="Camera-AI"]');
           if (!viPill && node4Slot) {
             viPill = createVmPillElement({
@@ -4321,8 +4387,9 @@ function advanceEdgeVisionStep() {
   renderVisionVisualStage();
 
   runAiBurst(viPill, activeStorageEl, '#10b981', 'VIDEO KEPT LOCAL', runId, 'edge-vision', null, 0.016);
-  runAiBurst(viPill, arcBridgeBadge, '#f59e0b', 'RESTRICTED AREA ALERT', runId, 'edge-vision', () => {
-    const arcPt = relCenter(arcBridgeBadge);
+  const alertBridgeEl = getPrimaryResourceBridgeEl();
+  runAiBurst(viPill, alertBridgeEl, '#f59e0b', 'RESTRICTED AREA ALERT', runId, 'edge-vision', () => {
+    const arcPt = relCenter(alertBridgeEl);
     const monEl = cpMonitorOrb || cloudBox;
     const monPt = relCenter(monEl);
     const midY = (arcPt.y + monPt.y) / 2;
@@ -4454,6 +4521,24 @@ function sampleLancePath(effect, u) {
   if (effect.mode === 'disconnected') {
     const p0 = { x: src.x, y: src.top };
     const p3 = { x: vm.x, y: vm.top };
+    if (effect.bridgeEl) {
+      const arc = relBox(effect.bridgeEl);
+      const pMid = { x: arc.x, y: arc.y };
+      if (u <= 0.5) {
+        const t = u / 0.5;
+        const arcCeilingY = Math.min(p0.y, pMid.y) - 24;
+        return cubicBezierPt(
+          p0,
+          { x: p0.x + (pMid.x - p0.x) * 0.25, y: arcCeilingY },
+          { x: p0.x + (pMid.x - p0.x) * 0.75, y: arcCeilingY },
+          pMid,
+          t
+        );
+      }
+      const t = (u - 0.5) / 0.5;
+      const my = (pMid.y + p3.y) / 2;
+      return cubicBezierPt(pMid, { x: pMid.x, y: my }, { x: p3.x, y: my }, p3, t);
+    }
     const arcCeilingY = Math.min(p0.y, p3.y) - 34;
     return cubicBezierPt(
       p0,
@@ -4593,18 +4678,19 @@ function spawnLocalMgmtArcParticle(targetBadgeEl, isLight) {
 function spawnAmbientParticle() {
   const isLight = body.classList.contains('light-mode');
 
-  // 1. Cloud <-> Arc stream (Connected Mode) OR Dedicated 3-Node Mgmt Cluster <-> On-Premises Arc stream (Disconnected Mode)
+  // 1. Cloud <-> Arc Resource Bridge stream (Connected Mode) OR Dedicated 3-Node Mgmt Cluster <-> On-Premises Arc stream (Disconnected Mode)
   if (mode === 'connected' && !cableCut) {
+    const primaryRb = getPrimaryResourceBridgeEl();
     if (!site1Offline) {
-      spawnCloudArcStreamParticle(arcBridgeBadge, isLight);
+      spawnCloudArcStreamParticle(primaryRb, isLight);
     }
-    if (isTwoSiteScenario() && arcBridgeBadge2 && arcBridgeBadge2.getBoundingClientRect().width > 30 && Math.random() < 0.55) {
+    if (scenario === 'hvreplica' && isTwoSiteScenario() && arcBridgeBadge2 && arcBridgeBadge2.getBoundingClientRect().width > 30 && Math.random() < 0.55) {
       spawnCloudArcStreamParticle(arcBridgeBadge2, isLight);
     }
   } else if (mode === 'disconnected' && mgmtClusterBox) {
     if (mgmtClusterBox.getBoundingClientRect().height > 60) {
       if (!site1Offline || isTwoSiteScenario()) {
-        spawnLocalMgmtArcParticle(arcBridgeBadge, isLight);
+        spawnLocalMgmtArcParticle(getPrimaryResourceBridgeEl(), isLight);
       }
       // Also animate OIDC / LDAPS identity sync pulses between Mgmt Cluster and Separate AD / AD FS box!
       if (localIdentityBox) {
@@ -4848,17 +4934,18 @@ function animateCanvas() {
 
   if (Math.random() < 0.12) spawnAmbientParticle();
 
-  // Guide curves: Cloud -> On-Premises Arc (Connected) OR Local Mgmt Wing -> Workload Cluster (Disconnected)!
+  // Guide curves: Cloud -> Cluster Arc Resource Bridge (Connected) OR Local Mgmt Wing -> Workload Cluster (Disconnected)!
   if (mode === 'connected' && !cableCut) {
     const origin = getCloudConduitOrigin();
-    drawControlPlaneGuide(origin, arcBridgeBadge, site1Offline, false);
-    if (isTwoSiteScenario() && arcBridgeBadge2 && arcBridgeBadge2.getBoundingClientRect().width > 30) {
+    const primaryRb = getPrimaryResourceBridgeEl();
+    drawControlPlaneGuide(origin, primaryRb, site1Offline && scenario !== 'rack-aware', false);
+    if (scenario === 'hvreplica' && isTwoSiteScenario() && arcBridgeBadge2 && arcBridgeBadge2.getBoundingClientRect().width > 30) {
       drawControlPlaneGuide(origin, arcBridgeBadge2, false, false);
     }
     if (scenario === 'edge-vision' && visionStep >= 3 && cpMonitorOrb) {
       const stageRect = visualStage.getBoundingClientRect();
       const monRect = cpMonitorOrb.getBoundingClientRect();
-      const arcRect = arcBridgeBadge.getBoundingClientRect();
+      const arcRect = primaryRb.getBoundingClientRect();
       const pStart = {
         x: arcRect.left - stageRect.left + arcRect.width / 2,
         y: arcRect.top - stageRect.top + 2
@@ -5234,8 +5321,8 @@ function animateCanvas() {
     const vmBox = relBox(ef.targetEl);
     const srcBox = relBox(ef.srcEl);
 
-    // Pulse Azure Arc bridge midway in Connected Mode
-    if (ef.mode === 'connected' && ef.bridgeEl && !ef.arcHit && raw >= 0.36) {
+    // Pulse cluster Arc Resource Bridge midway in Connected or Disconnected Mode
+    if ((ef.mode === 'connected' || ef.mode === 'disconnected') && ef.bridgeEl && !ef.arcHit && raw >= 0.36) {
       ef.arcHit = true;
       pulseControlPlaneElement(ef.bridgeEl, 'arc-bridge-dispatch', 550);
     }
