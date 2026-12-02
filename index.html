@@ -118,7 +118,7 @@
             <span>Portal + ARM APIs</span>
             <small>Management UI</small>
           </div>
-          <div class="icon-orb cp-service-orb" data-tip="Microsoft Entra ID|Signs in your team and controls role-based access (RBAC) to servers and VMs.|icons/entra.svg">
+          <div id="cpEntraOrb" class="icon-orb cp-service-orb" data-tip="Microsoft Entra ID|Signs in your team and controls role-based access (RBAC) to servers and VMs.|icons/entra.svg">
             <img src="icons/entra.svg" alt="Entra ID" />
             <span>Entra ID</span>
             <small>Identity &amp; RBAC</small>
@@ -128,7 +128,7 @@
             <span>Monitor</span>
             <small>Health &amp; Logs</small>
           </div>
-          <div class="icon-orb cp-service-orb" data-tip="Defender for Cloud|Protects your local servers and VMs against cyber threats and vulnerabilities.|icons/defender.svg">
+          <div id="cpDefenderOrb" class="icon-orb cp-service-orb" data-tip="Defender for Cloud|Protects your local servers and VMs against cyber threats and vulnerabilities.|icons/defender.svg">
             <img src="icons/defender.svg" alt="Defender" />
             <span>Defender</span>
             <small>Cloud Security</small>
@@ -259,7 +259,7 @@
           <span class="ribbon-sub" id="servicesRibbonSub">Supported in Connected Mode — switch to Disconnected Mode to compare</span>
         </div>
         <div class="services-showcase-row">
-          <div class="service-tile" data-tip="Azure Local VMs &amp; Arc-Enabled Servers|Deploy Windows and Linux VMs on Azure Local and manage VM guests via Arc-enabled servers. Fully supported in both Connected and Disconnected Operations!|icons/vm.svg">
+          <div id="vmServiceTile" class="service-tile" data-tip="Azure Local VMs &amp; Arc-Enabled Servers|Deploy Windows and Linux VMs on Azure Local and manage VM guests via Arc-enabled servers. Fully supported in both Connected and Disconnected Operations!|icons/vm.svg">
             <img src="icons/vm.svg" alt="Azure Local VMs" />
             <div class="service-tile-text">
               <strong>Azure Local VMs</strong>
@@ -267,7 +267,7 @@
             </div>
           </div>
 
-          <div class="service-tile" data-tip="AKS on Azure Local &amp; Arc-Enabled Kubernetes|Deploy AKS on Azure Local and connect CNCF Arc-enabled Kubernetes clusters. Fully supported in both Connected and Disconnected Operations!|icons/aks.svg">
+          <div id="aksServiceTile" class="service-tile" data-tip="AKS on Azure Local &amp; Arc-Enabled Kubernetes|Deploy AKS on Azure Local and connect CNCF Arc-enabled Kubernetes clusters. Fully supported in both Connected and Disconnected Operations!|icons/aks.svg">
             <img src="icons/aks.svg" alt="AKS &amp; Arc Kubernetes" />
             <div class="service-tile-text">
               <strong>AKS &amp; Arc K8s</strong>
@@ -275,7 +275,7 @@
             </div>
           </div>
 
-          <div class="service-tile" data-tip="Azure Container Registry (ACR)|Store and pull private container images and artifacts locally for your AKS and container workloads. Supported in Disconnected Operations and Connected Mode!|icons/acr.svg">
+          <div id="acrServiceTile" class="service-tile" data-tip="Azure Container Registry (ACR)|Store and pull private container images and artifacts locally for your AKS and container workloads. Supported in Disconnected Operations and Connected Mode!|icons/acr.svg">
             <img src="icons/acr.svg" alt="Azure Container Registry" />
             <div class="service-tile-text">
               <strong>Container Registry</strong>
@@ -283,7 +283,7 @@
             </div>
           </div>
 
-          <div class="service-tile" data-tip="SQL Server on Azure Local (Arc-Enabled in Connected Mode)|Runs SQL Server inside Windows or Linux VMs on Azure Local. In Connected Mode, it integrates with SQL Server enabled by Azure Arc (centralized inventory, Defender for SQL, Best Practices Assessment, PAYG billing). In Disconnected Mode, SQL Server runs inside local VMs managed locally.|icons/sql-mi.svg">
+          <div id="sqlServiceTile" class="service-tile" data-tip="SQL Server on Azure Local (Arc-Enabled in Connected Mode)|Runs SQL Server inside Windows or Linux VMs on Azure Local. In Connected Mode, it integrates with SQL Server enabled by Azure Arc (centralized inventory, Defender for SQL, Best Practices Assessment, PAYG billing). In Disconnected Mode, SQL Server runs inside local VMs managed locally.|icons/sql-mi.svg">
             <img src="icons/sql-mi.svg" alt="SQL Server on Azure Local" />
             <div class="service-tile-text">
               <strong>SQL Server</strong>
@@ -299,7 +299,7 @@
             </div>
           </div>
 
-          <div class="service-tile" data-cloud-only="true" data-tip="Azure Virtual Desktop (AVD)|Host Windows 11 multi-session desktops and apps locally on Azure Local with cloud brokering via Azure Virtual Desktop (Connected Mode).|icons/avd.svg">
+          <div id="avdServiceTile" class="service-tile" data-cloud-only="true" data-tip="Azure Virtual Desktop (AVD)|Host Windows 11 multi-session desktops and apps locally on Azure Local with cloud brokering via Azure Virtual Desktop (Connected Mode).|icons/avd.svg">
             <img src="icons/avd.svg" alt="Azure Virtual Desktop" />
             <div class="service-tile-text">
               <strong>Virtual Desktop</strong>
@@ -355,7 +355,7 @@
               <div id="localMgmtDock" class="mgmt-cp-header-dock"></div>
 
               <div class="mgmt-services-grid" aria-label="Supported Disconnected Operations Services">
-                <div class="icon-orb cp-service-orb" data-tip="Local Azure Portal|Delivers an Azure Portal experience hosted on-premises that's similar to Azure Public.|icons/portal.svg">
+                <div id="mgmtPortalOrb" class="icon-orb cp-service-orb" data-tip="Local Azure Portal|Delivers an Azure Portal experience hosted on-premises that's similar to Azure Public.|icons/portal.svg">
                   <img src="icons/portal.svg" alt="Local Portal" />
                   <span>Portal</span>
                 </div>
@@ -367,11 +367,11 @@
                   <img src="icons/policy.svg" alt="Azure Policy" />
                   <span>Policy</span>
                 </div>
-                <div class="icon-orb cp-service-orb" data-tip="Local Azure Key Vault|Disconnected operations support local vaults for storing and accessing secrets. This is separate from the public Azure Key Vault secure-key-release flow shown for confidential VMs.|icons/key-vault.svg">
+                <div id="mgmtKeyVaultOrb" class="icon-orb cp-service-orb" data-tip="Local Azure Key Vault|Disconnected operations support local vaults for storing and accessing secrets. This is separate from the public Azure Key Vault secure-key-release flow shown for confidential VMs.|icons/key-vault.svg">
                   <img src="icons/key-vault.svg" alt="Key Vault" />
                   <span>Key Vault</span>
                 </div>
-                <div class="icon-orb cp-service-orb" data-tip="Monitor &amp; Log Collection|Monitor infrastructure and workloads running in Disconnected Operations with local metrics and on-demand log collection.|icons/monitor.svg">
+                <div id="mgmtMonitorOrb" class="icon-orb cp-service-orb" data-tip="Monitor &amp; Log Collection|Monitor infrastructure and workloads running in Disconnected Operations with local metrics and on-demand log collection.|icons/monitor.svg">
                   <img src="icons/monitor.svg" alt="Monitor" />
                   <span>Local Monitoring</span>
                 </div>
@@ -647,6 +647,9 @@
         ⇄ Single S2D Pool · Synchronously Mirrored Across Zone 1 &amp; Zone 2 (&lt; 1 ms RDMA)
       </div>
     </div>
+
+    <!-- 4. SIDE-BY-SIDE ARCHITECTURE COMPARISON STAGE (Option A: Shown in "Coming from VMware" scenario) -->
+    <section id="vcfSideBySideStage" class="vcf-sbs-stage" hidden aria-label="Side-by-Side Architecture Comparison: Coming from VMware"></section>
   </main>
 
   <!-- 3 Resource & Planning Links -->
@@ -672,6 +675,16 @@
         <p>Browse Microsoft-validated Premier Solutions, Integrated Systems, and Validated Nodes from OEM hardware partners.</p>
       </div>
     </a>
+  </section>
+
+  <!-- Dedicated Zero-Scroll Mobile Interactive Stage & Story Card (<= 768px) -->
+  <section id="mobileAppShell" class="mobile-app-shell" aria-label="Azure Local Mobile Interactive Architecture">
+    <header id="mobTopBar" class="mob-topbar"></header>
+    <div id="mobStage" class="mob-stage" role="region" aria-label="Live Architecture Stage"></div>
+    <footer id="mobStoryDeck" class="mob-story-deck" role="region" aria-label="Interactive Scenario Story"></footer>
+    <div id="mobSheetBackdrop" class="mob-sheet-backdrop" hidden>
+      <div id="mobSheetPanel" class="mob-sheet-panel" role="dialog" aria-modal="true" aria-label="Details"></div>
+    </div>
   </section>
 
   <!-- Scalable Visual Scenario & Demo Catalog Modal -->

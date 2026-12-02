@@ -746,6 +746,32 @@ body.light-mode .m-playall-btn {
   white-space: nowrap;
 }
 
+/* Desktop transparent wrappers inside #skywayScenarioStepBar (0 visual impact above 768px) */
+.skyway-bar-head,
+.skyway-chips-scroll,
+.skyway-steps-scroll,
+.skyway-bar-actions {
+  display: contents;
+}
+
+.skyway-bar-title {
+  font-size: 0.78rem;
+  color: #0284c7;
+}
+
+.skyway-mobile-clear {
+  display: none;
+}
+
+/* Mobile Segmented Comparison Bar (Hidden on Desktop, active <= 768px) */
+.mobile-compare-bar {
+  display: none;
+}
+
+.mobile-compare-bar[hidden] {
+  display: none !important;
+}
+
 /* ================= MAIN ILLUSTRATED VISUAL STAGE (100% CENTERED) ================= */
 .visual-stage {
   position: relative;
@@ -5377,6 +5403,13 @@ body.scenario-edge-vision .ai-scenario-banner {
   display: block;
 }
 
+body.scenario-sovereign-rag .azure-cloud-illustration,
+body.scenario-sovereign-rag .service-tile img,
+body.scenario-sovereign-rag .dome-dash,
+body.scenario-sovereign-rag .vm-pill {
+  animation: none;
+}
+
 body.scenario-edge-vision .ai-scenario-banner {
   border-color: rgba(14, 165, 233, 0.45);
   background: linear-gradient(135deg, rgba(240, 249, 255, 0.95), rgba(248, 250, 252, 0.96));
@@ -6340,9 +6373,28 @@ body.light-mode .aks-pod-replica-controls select {
     white-space: normal;
     text-wrap: balance;
   }
-  button {
+  button:not(#mobileAppShell *):not(.vm-power-btn):not(.workload-remove):not(.stg-btn):not(.c1-mini-chip):not(.count-chip):not(.m-cmp-tab) {
     min-width: 44px;
     min-height: 44px;
+  }
+  .vm-power-controls {
+    gap: 3px;
+  }
+  .vm-power-btn {
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    min-height: 22px;
+    border-radius: 5px;
+    opacity: 0.58;
+  }
+  .vm-power-btn svg {
+    width: 10px;
+    height: 10px;
+  }
+  .workload-remove {
+    min-width: 22px;
+    min-height: 22px;
   }
   .cloud-cp-header-dock {
     min-width: 0;
@@ -6356,13 +6408,25 @@ body.light-mode .aks-pod-replica-controls select {
     white-space: normal;
     text-align: center;
   }
+  .icon-orb small {
+    font-size: 0.72rem;
+  }
+  .cluster-rail-head strong {
+    font-size: 0.76rem !important;
+  }
+  .cluster-rail-head small {
+    font-size: 0.72rem !important;
+  }
+  .aks-pod-count-pill {
+    font-size: 0.7rem !important;
+  }
   .skyway-gap,
   body.disconnected .skyway-gap,
   body.disconnected .skyway-gap:has(#skywayScenarioStepBar:not([hidden])) {
     height: auto !important;
-    min-height: 64px;
+    min-height: 48px;
     margin: 0 !important;
-    padding: 16px 0;
+    padding: 12px 0;
   }
   .opt5-skyway-bar {
     display: grid;
@@ -6381,7 +6445,9 @@ body.light-mode .aks-pod-replica-controls select {
     min-width: 0;
   }
   .opt5-skyway-bar .c1-mini-chip {
-    min-width: 44px;
+    min-width: 40px;
+    min-height: 34px;
+    white-space: nowrap;
   }
   .m-step-pill {
     justify-content: flex-start;
@@ -6397,7 +6463,7 @@ body.light-mode .aks-pod-replica-controls select {
   .wan-outage-banner,
   .airgap-shield-banner {
     border-radius: 16px;
-    padding: 12px;
+    padding: 10px 12px;
     text-align: center;
   }
   #primaryWorkloadsRow,
@@ -6435,9 +6501,11 @@ body.light-mode .aks-pod-replica-controls select {
   .asr-vault-title > div {
     min-width: 0;
   }
-  .node-unit-header,
-  .vm-pill {
+  .node-unit-header {
     flex-wrap: wrap;
+  }
+  .vm-pill {
+    flex-wrap: nowrap;
   }
   .vm-pill,
   .ghost-replica-pill {
@@ -6489,210 +6557,2089 @@ body.light-mode .aks-pod-replica-controls select {
   }
 }
 
-@media (max-width: 680px) {
-  .top-header {
-    padding: 14px 12px 6px;
-    gap: 12px;
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-  }
-  .brand-name {
-    font-size: 1rem;
-  }
-  .mode-toggle {
+/* ==========================================================================
+   DEDICATED ZERO-SCROLL MOBILE EXPERIENCE (<= 768px)
+   Option 1: Single-Screen Live Mini-Stage + Bottom Interactive Story Card
+   ========================================================================== */
+.mobile-app-shell {
+  display: none !important;
+}
+
+@media (max-width: 768px) {
+  html,
+  body {
     width: 100%;
-    max-width: 420px;
-    gap: 4px;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    overscroll-behavior: none;
   }
-  .toggle-btn {
-    flex: 1;
-    justify-content: center;
-    padding: 10px 8px;
-    font-size: 0.8rem;
+
+  /* Hide desktop single-page layout completely on mobile viewports */
+  .top-header,
+  .story-caption,
+  #visualStage,
+  .three-pillars,
+  #infoToast,
+  #deployChooser,
+  #scenarioGalleryBackdrop {
+    display: none !important;
   }
-  .quick-actions {
-    grid-column: 1;
-    grid-row: 3;
-    max-width: 100%;
-    flex-wrap: nowrap;
+
+  .mobile-app-shell {
+    display: flex !important;
+    flex-direction: column;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    position: relative;
+    z-index: 20;
+    background: radial-gradient(circle at 50% 0%, rgba(186, 230, 253, 0.62) 0%, #f1f5f9 58%, #e2e8f0 100%);
+    color: #0f172a;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
   }
-  .opt5-header-picker {
+
+  body.disconnected .mobile-app-shell {
+    background: radial-gradient(circle at 50% 0%, rgba(254, 243, 199, 0.72) 0%, #f8fafc 58%, #e2e8f0 100%);
+  }
+
+  /* ---------------- 1. COMPACT MOBILE TOP BAR ---------------- */
+  .mob-topbar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: calc(7px + env(safe-area-inset-top)) 10px 6px;
+    background: rgba(255, 255, 255, 0.84);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.28);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    z-index: 5;
+  }
+
+  .mob-brand {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex-shrink: 1;
+    border: none;
+    background: transparent;
+    padding: 0;
+    cursor: pointer;
+    font-family: inherit;
+    color: inherit;
+  }
+
+  .mob-brand-logo {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #e0f2fe, #bae6fd);
+    border: 1px solid rgba(14, 165, 233, 0.35);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  .mob-brand-logo img {
+    width: 18px;
+    height: 18px;
+  }
+
+  .mob-brand-title {
+    font-size: 0.82rem;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    color: #0f172a;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 389px) {
+    .mob-topbar {
+      padding: calc(7px + env(safe-area-inset-top)) 8px 6px;
+      gap: 4px;
+    }
+    .mob-brand {
+      gap: 5px;
+    }
+    .mob-brand-title {
+      font-size: 0.78rem;
+    }
+    .mob-mode-btn {
+      padding: 4px 6.5px;
+      font-size: 0.66rem;
+    }
+    .mob-scn-btn {
+      padding: 4px 7px;
+      font-size: 0.66rem;
+      gap: 3px;
+    }
+  }
+
+  @media (max-width: 355px) {
+    .mob-brand-title {
+      display: none;
+    }
+  }
+
+  .mob-top-controls {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .mob-mode-seg {
+    display: inline-flex;
+    align-items: center;
+    background: #e2e8f0;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .mob-mode-btn {
+    border: none;
+    background: transparent;
+    color: #475569;
+    font-family: inherit;
+    font-size: 0.69rem;
+    font-weight: 800;
+    padding: 4px 8px;
+    border-radius: 999px;
+    min-height: 27px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .mob-mode-btn.active.is-cloud {
+    background: #0284c7;
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(2, 132, 199, 0.3);
+  }
+
+  .mob-mode-btn.active.is-airgap {
+    background: #d97706;
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(217, 119, 6, 0.3);
+  }
+
+  .mob-scn-btn {
+    border: 1px solid rgba(2, 132, 199, 0.42);
+    background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%);
+    color: #0369a1;
+    font-family: inherit;
+    font-size: 0.69rem;
+    font-weight: 800;
+    padding: 4px 8px;
+    border-radius: 999px;
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(2, 132, 199, 0.12);
+  }
+
+  .mob-scn-btn.has-active {
+    background: linear-gradient(135deg, #0284c7, #0369a1);
+    color: #ffffff;
+    border-color: #0284c7;
+  }
+
+  .mob-scn-count {
+    font-size: 0.66rem;
+    font-weight: 800;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(2, 132, 199, 0.14);
+    color: #0369a1;
+  }
+
+  .mob-scn-btn.has-active .mob-scn-count {
+    background: rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+  }
+
+  /* ---------------- 2. LIVE SCHEMATIC MINI-STAGE ---------------- */
+  .mob-stage {
+    flex: 1 1 0;
+    min-height: 0;
+    padding: 6px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    overflow: hidden;
+  }
+
+  /* --- Top Tier: Azure Cloud Card --- */
+  .mob-cloud-card {
+    flex: 0 0 auto;
+    border-radius: 16px;
+    padding: 7px 10px 8px;
+    background: linear-gradient(180deg, #ffffff 0%, #f0f9ff 100%);
+    border: 1.5px solid rgba(14, 165, 233, 0.42);
+    box-shadow: 0 6px 18px rgba(2, 132, 199, 0.1);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    transition: all 0.24s ease;
+  }
+
+  .mob-cloud-card.is-airgapped {
+    padding: 6px 10px;
+    background: rgba(241, 245, 249, 0.86);
+    border: 1.5px dashed #94a3b8;
+    box-shadow: none;
+    opacity: 0.85;
+  }
+
+  .mob-cloud-card.is-wan-cut {
+    border-color: rgba(244, 63, 94, 0.45);
+    background: linear-gradient(180deg, #fff1f2 0%, #f8fafc 100%);
+  }
+
+  .mob-tier-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
     min-width: 0;
   }
-  .opt5-header-btn {
+
+  .mob-tier-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 0.76rem;
+    font-weight: 800;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mob-live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #0ea5e9;
+    box-shadow: 0 0 6px rgba(14, 165, 233, 0.65);
+    flex-shrink: 0;
+  }
+
+  .mob-live-dot.amber {
+    background: #f59e0b;
+    box-shadow: 0 0 6px rgba(245, 158, 11, 0.65);
+  }
+
+  .mob-live-dot.emerald {
+    background: #10b981;
+    box-shadow: 0 0 6px rgba(16, 185, 129, 0.65);
+  }
+
+  .mob-live-dot.rose {
+    background: #e11d48;
+    box-shadow: 0 0 6px rgba(225, 29, 72, 0.65);
+  }
+
+  .mob-live-dot.muted {
+    background: #94a3b8;
+    box-shadow: none;
+  }
+
+  .mob-tier-pill {
+    font-size: 0.66rem;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #e0f2fe;
+    color: #0369a1;
+    border: 1px solid rgba(14, 165, 233, 0.3);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .mob-tier-pill.amber {
+    background: #fef3c7;
+    color: #92400e;
+    border-color: rgba(217, 119, 6, 0.35);
+  }
+
+  .mob-tier-pill.emerald {
+    background: #d1fae5;
+    color: #065f46;
+    border-color: rgba(16, 185, 129, 0.35);
+  }
+
+  .mob-tier-pill.rose {
+    background: #ffe4e6;
+    color: #9f1239;
+    border-color: rgba(244, 63, 94, 0.35);
+  }
+
+  .mob-tier-pill.purple {
+    background: #f3e8ff;
+    color: #6b21a8;
+    border-color: rgba(147, 51, 234, 0.35);
+  }
+
+  .mob-tier-pill.muted {
+    background: #e2e8f0;
+    color: #475569;
+    border-color: #cbd5e1;
+  }
+
+  /* 6-column Cloud Control Plane mini-orbs */
+  .mob-cp-orbs {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .mob-cp-orb {
+    border: 1px solid rgba(14, 165, 233, 0.24);
+    background: #ffffff;
+    border-radius: 10px;
+    padding: 4px 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    cursor: pointer;
+    min-width: 0;
+    font-family: inherit;
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .mob-cp-orb:active {
+    transform: scale(0.95);
+  }
+
+  .mob-cp-orb img {
+    width: 17px;
+    height: 17px;
+    display: block;
+  }
+
+  .mob-cp-orb span {
+    font-size: 0.62rem;
+    font-weight: 700;
+    color: #1e293b;
+    line-height: 1.1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     max-width: 100%;
   }
-  .scn-popover-menu {
-    position: fixed;
-    inset: auto 12px max(12px, env(safe-area-inset-bottom));
-    width: auto;
-    max-height: 70vh;
-    max-height: 70dvh;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+
+  .mob-cp-orb.is-highlighted {
+    border-color: #0284c7;
+    background: #e0f2fe;
+    box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.25);
   }
-  .pop-scn-item {
+
+  .mob-cp-orb.is-alerting {
+    border-color: #d97706;
+    background: #fef3c7;
+    animation: mobAlertPulse 0.9s ease-in-out infinite alternate;
+  }
+
+  @keyframes mobAlertPulse {
+    from { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); }
+    to { box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.18); }
+  }
+
+  /* Cloud Scenario Bay (ASR Cloud VMs / Policy Cloud VMs / CVM Trust Strip) */
+  .mob-cloud-bay {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.9);
+    border: 1px solid rgba(147, 51, 234, 0.32);
+    font-size: 0.69rem;
+    font-weight: 700;
+    color: #334155;
+    min-width: 0;
+  }
+
+  .mob-cloud-bay.is-live-asr {
+    background: #faf5ff;
+    border-color: #9333ea;
+    box-shadow: 0 0 0 2px rgba(147, 51, 234, 0.16);
+  }
+
+  .mob-cloud-bay-pills {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+
+  /* --- Middle Tier: Animated Live Conduit --- */
+  .mob-conduit {
+    flex: 0 0 28px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .mob-conduit-line {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 3px;
+    border-radius: 999px;
+    background: rgba(14, 165, 233, 0.25);
+    overflow: hidden;
+  }
+
+  .mob-conduit-line::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 14px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, transparent, #0284c7, #10b981, transparent);
+    animation: mobStreamDown 1.35s linear infinite;
+  }
+
+  .mob-conduit.flow-up .mob-conduit-line {
+    background: rgba(147, 51, 234, 0.26);
+  }
+
+  .mob-conduit.flow-up .mob-conduit-line::after {
+    background: linear-gradient(0deg, transparent, #9333ea, #c084fc, transparent);
+    animation: mobStreamUp 1.2s linear infinite;
+  }
+
+  .mob-conduit.flow-severed .mob-conduit-line,
+  .mob-conduit.flow-airgap .mob-conduit-line {
+    background: transparent;
+    border-left: 2px dashed #e11d48;
+    width: 0;
+  }
+
+  .mob-conduit.flow-airgap .mob-conduit-line {
+    border-left-color: #d97706;
+  }
+
+  .mob-conduit.flow-severed .mob-conduit-line::after,
+  .mob-conduit.flow-airgap .mob-conduit-line::after {
+    display: none;
+  }
+
+  @keyframes mobStreamDown {
+    0% { top: -14px; }
+    100% { top: 100%; }
+  }
+
+  @keyframes mobStreamUp {
+    0% { top: 100%; }
+    100% { top: -14px; }
+  }
+
+  .mob-conduit-pill {
+    position: relative;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 11px;
+    border-radius: 999px;
+    background: #ffffff;
+    border: 1.5px solid rgba(14, 165, 233, 0.45);
+    box-shadow: 0 3px 10px rgba(2, 132, 199, 0.12);
+    font-size: 0.69rem;
+    font-weight: 800;
+    color: #0369a1;
+    max-width: calc(100% - 16px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mob-conduit.flow-severed .mob-conduit-pill {
+    background: #fff1f2;
+    border-color: #f43f5e;
+    color: #be123c;
+  }
+
+  .mob-conduit.flow-airgap .mob-conduit-pill {
+    background: #fffbeb;
+    border-color: #f59e0b;
+    color: #b45309;
+  }
+
+  .mob-conduit.flow-up .mob-conduit-pill {
+    background: #faf5ff;
+    border-color: #a855f7;
+    color: #7e22ce;
+  }
+
+  .mob-conduit.is-dispatching .mob-conduit-pill {
+    box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.3), 0 4px 14px rgba(2, 132, 199, 0.25);
+    transform: scale(1.03);
+  }
+
+  /* --- Bottom Tier: On-Premises Datacenter Card --- */
+  .mob-prem-card {
+    flex: 1 1 0;
+    min-height: 0;
+    border-radius: 18px;
+    padding: 8px 9px;
+    background: #ffffff;
+    border: 1.5px solid rgba(14, 165, 233, 0.34);
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    overflow: hidden;
+  }
+
+  body.disconnected .mob-prem-card {
+    border-color: rgba(217, 119, 6, 0.5);
+    box-shadow: 0 10px 26px rgba(217, 119, 6, 0.1);
+  }
+
+  .mob-prem-card.is-outage {
+    border-color: rgba(244, 63, 94, 0.5);
+    background: linear-gradient(180deg, #fff1f2 0%, #ffffff 40%);
+  }
+
+  .mob-prem-head-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
     flex-shrink: 0;
-    min-height: 52px;
   }
-  .story-caption {
-    padding: 12px 16px 16px;
+
+  .mob-stg-seg {
+    display: inline-flex;
+    align-items: center;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 1.5px;
+    gap: 1px;
   }
-  .story-caption p {
-    font-size: 0.85rem;
-    line-height: 1.5;
+
+  .mob-stg-btn {
+    border: none;
+    background: transparent;
+    color: #475569;
+    font-family: inherit;
+    font-size: 0.65rem;
+    font-weight: 800;
+    padding: 3px 6px;
+    border-radius: 6px;
+    cursor: pointer;
+    min-height: 22px;
+    line-height: 1;
   }
-  .visual-stage {
-    padding: 4px 12px 20px;
+
+  .mob-stg-btn.active {
+    background: #0284c7;
+    color: #ffffff;
   }
-  .azure-cloud-illustration {
-    padding: 16px;
-    border-radius: 24px;
+
+  .mob-stg-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
   }
-  .cloud-cp-top-header {
+
+  .mob-add-vm-btn {
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    background: #ecfdf5;
+    color: #047857;
+    font-family: inherit;
+    font-size: 0.67rem;
+    font-weight: 800;
+    padding: 3px 8px;
+    border-radius: 8px;
+    min-height: 24px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  /* Disconnected Mode: Sealed Public Cloud Strip + Dedicated 3-Node Management Cluster Card */
+  .mob-airgap-seal {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 11px;
+    background: rgba(241, 245, 249, 0.92);
+    border: 1.5px dashed #94a3b8;
+    color: #475569;
+    font-size: 0.68rem;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .mob-airgap-seal-left {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .mob-airgap-seal-pill {
+    font-size: 0.61rem;
+    font-weight: 800;
+    padding: 1.5px 7px;
+    border-radius: 999px;
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid rgba(217, 119, 6, 0.4);
+    white-space: nowrap;
+  }
+
+  .mob-mgmt-card {
+    flex: 0 0 auto;
+    border-radius: 16px;
+    padding: 7px 9px;
+    background: linear-gradient(180deg, #fffdf7 0%, #fef3c7 140%);
+    border: 1.5px solid rgba(217, 119, 6, 0.55);
+    box-shadow: 0 6px 18px rgba(180, 83, 9, 0.1);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    cursor: pointer;
+  }
+
+  .mob-cp-orbs.is-local-mgmt .mob-cp-orb {
+    border-color: rgba(217, 119, 6, 0.32);
+    background: rgba(255, 255, 255, 0.94);
+  }
+
+  .mob-mgmt-nodes-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .mob-mgmt-node {
+    border-radius: 10px;
+    padding: 5px 6px;
+    background: #ffffff;
+    border: 1.5px solid rgba(217, 119, 6, 0.48);
+    box-shadow: 0 2px 6px rgba(180, 83, 9, 0.08);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .mob-mgmt-node-ico {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: #fef3c7;
+    border: 1px solid rgba(217, 119, 6, 0.35);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  .mob-mgmt-node-ico img {
+    width: 14px;
+    height: 14px;
+    display: block;
+  }
+
+  .mob-mgmt-node-meta {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+  }
+
+  .mob-mgmt-node-meta strong {
+    font-size: 0.68rem;
+    font-weight: 800;
+    color: #0f172a;
+    white-space: nowrap;
+  }
+
+  .mob-mgmt-node-meta small {
+    font-size: 0.57rem;
+    font-weight: 700;
+    color: #b45309;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mob-conduit.flow-local-mgmt .mob-conduit-line {
+    background: rgba(217, 119, 6, 0.28);
+  }
+
+  .mob-conduit.flow-local-mgmt .mob-conduit-line::after {
+    background: linear-gradient(180deg, transparent, #d97706, #10b981, transparent);
+    animation: mobStreamDown 1.35s linear infinite;
+  }
+
+  .mob-conduit.flow-local-mgmt .mob-conduit-pill {
+    background: #fffbeb;
+    border-color: rgba(217, 119, 6, 0.55);
+    color: #92400e;
+  }
+
+  .mob-vcf-mgmt-nodes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  .mob-vcf-mgmt-node {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5px;
+    padding: 3px 2px;
+    border-radius: 6px;
+    background: #ffffff;
+    border: 1px solid rgba(217, 119, 6, 0.48);
+    font-size: 0.56rem;
+    font-weight: 800;
+    color: #92400e;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .mob-vcf-mgmt-node img {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+  }
+
+  .mob-sheet-mgmt-nodes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  @media (max-height: 720px) {
+    body.disconnected .mob-stage {
+      gap: 4px;
+      padding: 4px 10px 4px;
+    }
+    body.disconnected .mob-airgap-seal {
+      padding: 3px 8px;
+    }
+    body.disconnected .mob-mgmt-card {
+      padding: 5px 8px;
+      gap: 4px;
+    }
+    body.disconnected .mob-cp-orbs.is-local-mgmt .mob-cp-orb {
+      padding: 3px 2px;
+      gap: 1px;
+    }
+    body.disconnected .mob-cp-orbs.is-local-mgmt .mob-cp-orb img {
+      width: 13px;
+      height: 13px;
+    }
+    body.disconnected .mob-mgmt-node {
+      padding: 3.5px 5px;
+      gap: 4px;
+    }
+    body.disconnected .mob-mgmt-node-ico {
+      width: 18px;
+      height: 18px;
+    }
+    body.disconnected .mob-mgmt-node-ico img {
+      width: 12px;
+      height: 12px;
+    }
+    body.disconnected .mob-conduit {
+      flex: 0 0 20px;
+    }
+    .mob-vcf-pane {
+      padding: 5px 7px !important;
+      gap: 3px !important;
+    }
+    .mob-vcf-pane-sub {
+      display: none !important;
+    }
+    .mob-vcf-mgmt-node {
+      padding: 2px 2px;
+      gap: 1px;
+    }
+  }
+
+  /* Platform Services Strip (Overview) & AI Story Strip */
+  .mob-services-strip {
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .mob-svc-chip {
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    border-radius: 9px;
+    padding: 4px 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    cursor: pointer;
+    font-family: inherit;
+    min-width: 0;
+  }
+
+  .mob-svc-chip img {
+    width: 16px;
+    height: 16px;
+  }
+
+  .mob-svc-chip span {
+    font-size: 0.6rem;
+    font-weight: 700;
+    color: #334155;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .mob-svc-chip.is-dimmed {
+    opacity: 0.42;
+    filter: grayscale(0.85);
+  }
+
+  .mob-ai-strip {
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .mob-ai-card {
+    border-radius: 10px;
+    padding: 5px 6px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .mob-ai-card.is-active {
+    background: #ecfdf5;
+    border-color: #10b981;
+  }
+
+  .mob-ai-card.is-alert {
+    background: #fff1f2;
+    border-color: #f43f5e;
+  }
+
+  .mob-ai-card strong {
+    font-size: 0.66rem;
+    font-weight: 800;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mob-ai-card small {
+    font-size: 0.61rem;
+    font-weight: 600;
+    color: #475569;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 4-Node 2x2 Cluster Grid (Auto-fits remaining height with 0 overflow!) */
+  .mob-nodes-grid {
+    flex: 1 1 0;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .mob-node-card {
+    min-width: 0;
+    min-height: 0;
+    border-radius: 12px;
+    padding: 6px 7px;
+    background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+    border: 1.5px solid #cbd5e1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 4px;
+    overflow: hidden;
+    cursor: pointer;
+    text-align: left;
+    font-family: inherit;
+    transition: border-color 0.2s ease, background 0.2s ease, transform 0.14s ease;
+  }
+
+  .mob-node-card:active {
+    transform: scale(0.98);
+  }
+
+  .mob-node-card.is-offline {
+    background: linear-gradient(180deg, #fff1f2 0%, #ffe4e6 100%);
+    border-color: #f43f5e;
+  }
+
+  .mob-node-card.is-updating {
+    background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+    border-color: #f59e0b;
+  }
+
+  .mob-node-card.is-patched {
+    background: linear-gradient(180deg, #f0fdf4 0%, #dcfce7 100%);
+    border-color: #10b981;
+  }
+
+  .mob-node-card.is-gpu-hot {
+    border-color: #6366f1;
+    box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.2);
+  }
+
+  .mob-node-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .mob-node-name {
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: #0f172a;
+    white-space: nowrap;
+  }
+
+  .mob-node-state {
+    font-size: 0.6rem;
+    font-weight: 800;
+    padding: 1.5px 5px;
+    border-radius: 999px;
+    background: #dcfce7;
+    color: #166534;
+    white-space: nowrap;
+  }
+
+  .mob-node-card.is-offline .mob-node-state {
+    background: #e11d48;
+    color: #ffffff;
+  }
+
+  .mob-node-card.is-updating .mob-node-state {
+    background: #d97706;
+    color: #ffffff;
+  }
+
+  .mob-node-card.is-patched .mob-node-state {
+    background: #059669;
+    color: #ffffff;
+  }
+
+  .mob-node-workloads {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding-top: 1px;
+    gap: 3.5px;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .mob-node-card.is-offline .mob-node-workloads {
+    justify-content: center;
+  }
+
+  .mob-wl-pill {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2.5px 6px;
+    border-radius: 7px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    font-size: 0.65rem;
+    font-weight: 700;
+    color: #1e293b;
+    min-width: 0;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  .mob-wl-pill img {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+  }
+
+  .mob-wl-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mob-wl-tag {
+    font-size: 0.58rem;
+    font-weight: 800;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: #e0f2fe;
+    color: #0369a1;
+    flex-shrink: 0;
+  }
+
+  .mob-wl-tag.warn {
+    background: #ffe4e6;
+    color: #be123c;
+  }
+
+  .mob-wl-tag.ok {
+    background: #dcfce7;
+    color: #15803d;
+  }
+
+  .mob-wl-pill.is-stopped {
+    opacity: 0.55;
+    border-style: dashed;
+  }
+
+  .mob-node-empty {
+    font-size: 0.64rem;
+    font-weight: 700;
+    color: #64748b;
+    text-align: center;
+    padding: 4px 0;
+  }
+
+  .mob-node-card.is-offline .mob-node-empty {
+    color: #be123c;
+  }
+
+  .mob-node-meter {
+    width: 100%;
+    height: 3.5px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .mob-node-meter > i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #0284c7, #10b981);
+    transition: width 0.35s ease;
+  }
+
+  .mob-node-card.is-offline .mob-node-meter > i {
+    width: 0 !important;
+  }
+
+  .mob-storage-bar {
+    flex: 0 0 auto;
+    border-radius: 9px;
+    padding: 5px 8px;
+    background: linear-gradient(90deg, #f0f9ff, #ecfdf5, #f0f9ff);
+    border: 1px solid rgba(14, 165, 233, 0.34);
+    font-size: 0.67rem;
+    font-weight: 800;
+    color: #0f172a;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+
+  /* --- Layout B: Two-Site Side-by-Side Split Stage (hvreplica & rack-aware) --- */
+  .mob-twosite-wrap {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .mob-twosite-grid {
+    flex: 1 1 0;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
+    gap: 4px;
+    align-items: stretch;
+  }
+
+  .mob-site-rack {
+    min-width: 0;
+    min-height: 0;
+    border-radius: 16px;
+    padding: 7px 7px;
+    background: #ffffff;
+    border: 1.5px solid rgba(14, 165, 233, 0.36);
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 5px;
+    overflow: hidden;
+  }
+
+  .mob-site-rack.is-down {
+    background: linear-gradient(180deg, #fff1f2 0%, #ffe4e6 100%);
+    border-color: #f43f5e;
+  }
+
+  .mob-site-rack.is-live-dr {
+    background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 65%);
+    border-color: #10b981;
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
+  }
+
+  .mob-rack-head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .mob-rack-head-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .mob-rack-title {
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mob-rack-sub {
+    font-size: 0.61rem;
+    font-weight: 600;
+    color: #64748b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mob-rack-nodes {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding-top: 2px;
+    gap: 5px;
+    overflow: hidden;
+  }
+
+  .mob-mini-node {
+    border-radius: 9px;
+    padding: 5px 7px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 10px;
+    gap: 2px;
+    min-width: 0;
   }
-  .cloud-cp-badge {
-    align-self: flex-start;
+
+  .mob-mini-node-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
   }
-  .cloud-cp-badge {
-    font-size: 0.68rem;
-    letter-spacing: 0.03em;
+
+  .mob-mini-node-cpu {
+    font-size: 0.56rem;
+    font-weight: 800;
+    color: #166534;
+    background: #dcfce7;
+    padding: 1px 4px;
+    border-radius: 999px;
   }
-  .unified-cp-title-pill {
-    max-width: 100%;
-    padding: 10px 12px;
+
+  .mob-site-rack.is-down .mob-mini-node-cpu {
+    background: #ffe4e6;
+    color: #be123c;
   }
-  .unified-cp-title-pill img,
-  .unified-cp-title-pill .cp-capsule-icon {
+
+  .mob-site-rack.is-down .mob-mini-node {
+    background: rgba(255, 255, 255, 0.65);
+    border-color: rgba(244, 63, 94, 0.4);
+    opacity: 0.7;
+  }
+
+  .mob-mini-node-id {
+    font-size: 0.63rem;
+    font-weight: 800;
+    color: #334155;
     flex-shrink: 0;
   }
-  .unified-cp-services-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  .mob-mini-node-wls {
+    font-size: 0.61rem;
+    font-weight: 700;
+    color: #0369a1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  body.disconnected .cloud-cp-header-dock {
+
+  .mob-mini-node-wls.ghost {
+    color: #64748b;
+    font-style: italic;
+  }
+
+  .mob-mini-node-wls.live {
+    color: #047857;
+  }
+
+  .mob-site-bridge {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    position: relative;
+  }
+
+  .mob-site-bridge-badge {
+    padding: 6px 4px;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 1.5px solid rgba(14, 165, 233, 0.45);
+    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
+    text-align: center;
+    font-size: 0.59rem;
+    font-weight: 800;
+    color: #0369a1;
+    line-height: 1.18;
+    width: 44px;
+  }
+
+  .mob-site-bridge-badge.is-sync {
+    border-color: #10b981;
+    color: #047857;
+    background: #ecfdf5;
+  }
+
+  .mob-site-bridge-badge.is-active-rep {
+    border-color: #8b5cf6;
+    color: #6d28d9;
+    background: #f5f3ff;
+  }
+
+  /* --- Layout C: Coming from VMware 3-Layer Side-by-Side Translator --- */
+  .mob-vcf-stage {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .mob-vcf-col-headers {
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
+    gap: 4px;
+    align-items: center;
+  }
+
+  .mob-vcf-col-pill {
+    padding: 5px 8px;
+    border-radius: 10px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mob-vcf-col-pill.az {
+    background: linear-gradient(135deg, #0284c7, #0369a1);
+    color: #ffffff;
+  }
+
+  body.disconnected .mob-vcf-col-pill.az {
+    background: linear-gradient(135deg, #b45309, #d97706);
+  }
+
+  .mob-vcf-col-pill.vmw {
+    background: linear-gradient(135deg, #334155, #475569);
+    color: #ffffff;
+  }
+
+  .mob-vcf-vs {
+    text-align: center;
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: #0284c7;
+  }
+
+  .mob-vcf-row {
+    flex: 1 1 0;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
+    gap: 4px;
+    align-items: stretch;
+    cursor: pointer;
+  }
+
+  .mob-vcf-pane {
+    min-width: 0;
+    min-height: 0;
+    border-radius: 13px;
+    padding: 7px 8px;
+    background: #ffffff;
+    border: 1.5px solid #cbd5e1;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 4px;
+    overflow: hidden;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .mob-vcf-pane-sub {
+    font-size: 0.6rem;
+    font-weight: 600;
+    color: #64748b;
+    line-height: 1.2;
+  }
+
+  .mob-vcf-pane.az {
+    border-color: rgba(14, 165, 233, 0.38);
+    background: linear-gradient(180deg, #ffffff 0%, #f0f9ff 100%);
+  }
+
+  body.disconnected .mob-vcf-pane.az.layer-1 {
+    border-color: rgba(217, 119, 6, 0.45);
+    background: linear-gradient(180deg, #fffdf7 0%, #fef3c7 100%);
+  }
+
+  .mob-vcf-pane.vmw {
+    border-color: rgba(100, 116, 139, 0.36);
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  }
+
+  .mob-vcf-row.is-focused .mob-vcf-pane {
+    border-color: #0284c7;
+    box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.22), 0 6px 14px rgba(2, 132, 199, 0.12);
+  }
+
+  .mob-vcf-pane-title {
+    font-size: 0.66rem;
+    font-weight: 800;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mob-vcf-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    align-content: center;
+    overflow: hidden;
+  }
+
+  .mob-vcf-tag {
+    font-size: 0.6rem;
+    font-weight: 700;
+    padding: 2px 5px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    white-space: nowrap;
+  }
+
+  .mob-vcf-pane.az .mob-vcf-tag {
+    border-color: rgba(14, 165, 233, 0.3);
+    color: #0369a1;
+  }
+
+  .mob-vcf-mid {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .mob-vcf-mid-pill {
+    width: 44px;
+    padding: 5px 2px;
+    border-radius: 9px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    font-size: 0.56rem;
+    font-weight: 800;
+    color: #475569;
+    text-align: center;
+    line-height: 1.15;
+  }
+
+  .mob-vcf-row.is-focused .mob-vcf-mid-pill {
+    background: #0284c7;
+    border-color: #0284c7;
+    color: #ffffff;
+  }
+
+  /* ---------------- 3. BOTTOM INTERACTIVE STORY DECK ---------------- */
+  .mob-story-deck {
+    flex: 0 0 auto;
+    margin: 0 10px max(8px, env(safe-area-inset-bottom));
+    padding: 9px 11px 10px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.97);
+    border: 1.5px solid rgba(2, 132, 199, 0.36);
+    box-shadow: 0 -4px 20px rgba(15, 23, 42, 0.08), 0 8px 22px rgba(2, 132, 199, 0.12);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    z-index: 6;
+  }
+
+  body.disconnected .mob-story-deck {
+    border-color: rgba(217, 119, 6, 0.42);
+  }
+
+  .mob-story-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .mob-story-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .mob-story-icon {
+    font-size: 0.95rem;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
+  .mob-story-title {
+    font-size: 0.81rem;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.2;
+  }
+
+  .mob-story-index {
+    font-size: 0.64rem;
+    font-weight: 800;
+    color: #64748b;
+    background: #f1f5f9;
+    padding: 2px 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+
+  .mob-story-nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .mob-nav-icon-btn {
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #334155;
+    border-radius: 8px;
+    min-width: 28px;
+    height: 26px;
+    padding: 0 6px;
+    font-family: inherit;
+    font-size: 0.72rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .mob-nav-icon-btn:active {
+    background: #e2e8f0;
+  }
+
+  .mob-story-copy {
+    margin: 0;
+    font-size: 0.76rem;
+    line-height: 1.34;
+    color: #334155;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .mob-story-copy strong {
+    color: #0f172a;
+    font-weight: 800;
+  }
+
+  .mob-story-config {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .mob-story-config::-webkit-scrollbar {
     display: none;
   }
-  .m-step-pill {
-    grid-column: 1 / -1;
+
+  .mob-cfg-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
   }
-  .sites-outer-frame {
-    padding: 14px 10px 16px;
-    border-radius: 24px;
-    gap: 16px;
+
+  .mob-cfg-lbl {
+    font-size: 0.64rem;
+    font-weight: 800;
+    color: #64748b;
+    margin-right: 2px;
   }
-  .datacenter-building,
-  body.scenario-hvreplica .secondary-site-building,
-  body.scenario-rack-aware .secondary-site-building {
-    padding: 16px 12px;
-    border-radius: 20px;
+
+  .mob-cfg-chip {
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #334155;
+    font-family: inherit;
+    font-size: 0.66rem;
+    font-weight: 800;
+    padding: 3px 7px;
+    border-radius: 7px;
+    min-height: 24px;
+    cursor: pointer;
+    white-space: nowrap;
   }
-  .services-ribbon,
-  .policy-cloud-bay,
-  .asr-cloud-bay {
-    padding: 14px 12px;
-    border-radius: 18px;
+
+  .mob-cfg-chip.active {
+    background: #0284c7;
+    border-color: #0284c7;
+    color: #ffffff;
   }
-  .building-title {
-    gap: 8px;
+
+  .mob-cfg-chip:disabled {
+    opacity: 0.42;
+    cursor: default;
   }
-  .building-title h2 {
-    font-size: 1rem;
-  }
-  .site-header-right,
-  .site-inline-controls,
-  .ra-header-controls {
-    width: 100%;
-  }
-  .storage-mode-toggle {
-    flex-wrap: wrap;
-    max-width: 100%;
-    border-radius: 16px;
-    padding: 4px;
-  }
-  .storage-toggle-lbl {
-    width: 100%;
-    padding: 4px 6px 0;
-  }
-  .stg-btn {
-    flex: 1;
-    white-space: normal;
-  }
-  .mgmt-cluster-building {
-    padding: 14px 10px !important;
-  }
-  .mgmt-services-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+
+  .mob-story-actions {
+    display: flex;
+    align-items: center;
     gap: 6px;
   }
-  .mgmt-services-grid .icon-orb.cp-service-orb {
-    grid-column: span 2;
-    padding: 6px 4px;
-  }
-  .mgmt-services-grid .icon-orb.cp-service-orb:nth-child(4):nth-last-child(2) {
-    grid-column: 2 / span 2;
-  }
-  .mgmt-services-grid .icon-orb.cp-service-orb span {
-    font-size: 0.63rem;
-    white-space: normal;
-  }
-  #mgmtNodesRow .node-unit.mgmt-simple-unit {
-    flex-direction: column;
-    padding: 6px 4px;
-    gap: 3px;
-  }
-  .mgmt-simple-node-title {
-    font-size: 0.68rem;
-  }
-  .mgmt-identity-cards-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  .mgmt-identity-cards-grid .identity-service-card {
-    grid-column: span 2;
-  }
-  .mgmt-identity-cards-grid .identity-service-card:nth-child(4):nth-last-child(2) {
-    grid-column: 2 / span 2;
-  }
-  .policy-cloud-resources-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .three-pillars {
-    padding: 0 12px;
-  }
-  .mini-Modal {
-    top: auto;
-    bottom: max(12px, env(safe-area-inset-bottom));
-    left: 12px;
-    right: 12px;
-    max-width: none;
-    padding: 12px;
-    gap: 10px;
-  }
-  .mini-Modal > div {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .catalog-cards-grid {
-    grid-template-columns: 1fr;
-  }
-  .services-showcase-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .top-header .brand,
-  .top-header .quick-actions {
-    justify-self: center;
-  }
-}
 
-@media (max-width: 420px) {
-  #primaryWorkloadsRow,
-  #secondaryWorkloadsRow,
-  #primaryNodesRow,
-  #secondaryNodesRow {
-    grid-template-columns: minmax(0, 1fr);
+  .mob-quick-chips {
+    display: grid;
+    grid-template-columns: 1.2fr 0.92fr 0.95fr 0.93fr;
+    gap: 4px;
+    width: 100%;
+  }
+
+  .mob-quick-chip {
+    min-width: 0;
+    border: 1px solid rgba(2, 132, 199, 0.35);
+    background: #f0f9ff;
+    color: #0369a1;
+    font-family: inherit;
+    font-size: 0.66rem;
+    font-weight: 800;
+    padding: 6px 4px;
+    border-radius: 10px;
+    min-height: 35px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    text-align: center;
+  }
+
+  .mob-quick-chip.primary {
+    background: linear-gradient(135deg, #0284c7, #0369a1);
+    border-color: #0284c7;
+    color: #ffffff;
+  }
+
+  .mob-step-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    padding: 0 2px;
+  }
+
+  .mob-step-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: #cbd5e1;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+
+  .mob-step-dot.done {
+    background: #10b981;
+  }
+
+  .mob-step-dot.active {
+    width: 20px;
+    background: #0284c7;
+  }
+
+  .mob-cta-btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 38px;
+    border: none;
+    border-radius: 11px;
+    padding: 7px 12px;
+    background: linear-gradient(135deg, #0284c7, #0369a1);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 0.77rem;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25);
+  }
+
+  .mob-cta-btn:disabled {
+    opacity: 0.65;
+    cursor: default;
+  }
+
+  .mob-auto-btn {
+    flex: 0 0 auto;
+    min-height: 38px;
+    border: 1px solid #cbd5e1;
+    border-radius: 11px;
+    padding: 7px 10px;
+    background: #f8fafc;
+    color: #0f172a;
+    font-family: inherit;
+    font-size: 0.72rem;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .mob-auto-btn.is-playing {
+    background: #fee2e2;
+    border-color: #f87171;
+    color: #b91c1c;
+  }
+
+  /* ---------------- 4. MOBILE BOTTOM SHEETS (Scenarios / Inspector / Deploy) ---------------- */
+  .mob-sheet-backdrop[hidden] {
+    display: none !important;
+  }
+
+  .mob-sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    background: rgba(15, 23, 42, 0.48);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    animation: mobFadeIn 0.16s ease;
+  }
+
+  @keyframes mobFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .mob-sheet-panel {
+    width: 100%;
+    max-height: 84vh;
+    max-height: 84dvh;
+    border-radius: 22px 22px 0 0;
+    background: #ffffff;
+    box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.25);
+    padding: 10px 14px calc(16px + env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+    animation: mobSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes mobSlideUp {
+    from { transform: translateY(36px); opacity: 0.7; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+
+  .mob-sheet-grabber {
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: #cbd5e1;
+    margin: 0 auto;
+    flex-shrink: 0;
+  }
+
+  .mob-sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .mob-sheet-head h3 {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: #0f172a;
+  }
+
+  .mob-sheet-close {
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #334155;
+    font-size: 0.85rem;
+    font-weight: 800;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  .mob-sheet-cats {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    flex-shrink: 0;
+    scrollbar-width: none;
+  }
+
+  .mob-sheet-cats::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mob-cat-pill {
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #475569;
+    font-family: inherit;
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 5px 11px;
+    border-radius: 999px;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .mob-cat-pill.active {
+    background: #0284c7;
+    border-color: #0284c7;
+    color: #ffffff;
+  }
+
+  .mob-sheet-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding-right: 2px;
+  }
+
+  .mob-scn-row {
+    width: 100%;
+    text-align: left;
+    border: 1.5px solid #e2e8f0;
+    background: #f8fafc;
+    border-radius: 14px;
+    padding: 9px 11px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .mob-scn-row.active {
+    background: #f0f9ff;
+    border-color: #0284c7;
+  }
+
+  .mob-scn-row:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .mob-scn-row-ico {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    display: grid;
+    place-items: center;
+    font-size: 1.1rem;
+    flex-shrink: 0;
+  }
+
+  .mob-scn-row-body {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .mob-scn-row-body strong {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #0f172a;
+  }
+
+  .mob-scn-row-body small {
+    display: block;
+    font-size: 0.71rem;
+    color: #475569;
+    line-height: 1.3;
+    margin-top: 1px;
+  }
+
+  .mob-scn-row-arrow {
+    font-size: 0.85rem;
+    font-weight: 800;
+    color: #0284c7;
+    flex-shrink: 0;
+  }
+
+  .mob-resources-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding-top: 6px;
+    border-top: 1px solid #e2e8f0;
+    flex-shrink: 0;
+  }
+
+  .mob-res-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 7px 6px;
+    border-radius: 10px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    color: #0369a1;
+    font-size: 0.68rem;
+    font-weight: 800;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .mob-res-link img {
+    width: 14px;
+    height: 14px;
+  }
+
+  /* Inspector & Node VM Controls inside Bottom Sheet */
+  .mob-inspect-hero {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+  }
+
+  .mob-inspect-ico {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: #f0f9ff;
+    border: 1px solid rgba(14, 165, 233, 0.35);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  .mob-inspect-ico img {
+    width: 24px;
+    height: 24px;
+  }
+
+  .mob-inspect-desc {
+    margin: 0;
+    font-size: 0.83rem;
+    line-height: 1.45;
+    color: #334155;
+  }
+
+  .mob-node-vm-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .mob-node-vm-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 11px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+  }
+
+  .mob-node-vm-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: #0f172a;
+  }
+
+  .mob-node-vm-left img {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+  }
+
+  .mob-node-vm-btns {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .mob-vm-act-btn {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    font-family: inherit;
+    font-size: 0.68rem;
+    font-weight: 800;
+    padding: 4px 8px;
+    border-radius: 7px;
+    cursor: pointer;
+  }
+
+  .mob-vm-act-btn:disabled {
+    opacity: 0.38;
+    cursor: default;
+  }
+
+  .mob-deploy-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .mob-deploy-opt {
+    border: 1.5px solid #cbd5e1;
+    background: #f8fafc;
+    border-radius: 12px;
+    padding: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 800;
+    color: #0f172a;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .mob-deploy-opt[aria-disabled="true"] {
+    opacity: 0.45;
+  }
+
+  .mob-deploy-opt img {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
   }
 }
 
@@ -6865,4 +8812,537 @@ body.light-mode .vm-pill.vm-stopped {
     height: 8px;
   }
 }
+
+/* ==========================================================================
+   GUIDED SCENARIO: "COMING FROM VMWARE" — SIDE-BY-SIDE ARCHITECTURE
+   Uses the exact same panel shells, dimensions, borders & typography as Overview & 2-Site tabs
+   ========================================================================== */
+
+/* Hide single-stack Cloud & default #sitesOuterFrame when Side-by-Side VCF Stage is active */
+body.scenario-vmware-vcf .sky-tier,
+body.scenario-vmware-vcf #sitesOuterFrame,
+body.scenario-vmware-vcf #flowCanvas,
+body.scenario-vmware-vcf #burstCanvas,
+body.scenario-vmware-vcf .wan-outage-banner,
+body.scenario-vmware-vcf .airgap-shield-banner,
+body.scenario-vmware-vcf .airgap-dome-svg {
+  display: none !important;
+}
+
+body.scenario-vmware-vcf .skyway-gap {
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 2px 0 14px !important;
+}
+
+.vcf-sbs-stage {
+  position: relative;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vcf-sbs-stage[hidden] {
+  display: none !important;
+}
+
+/* Shared 3-Column Row Grid: [ Left 595px | 54px Bridge | Right 595px ] (Matches 2-Site 54px split gap) */
+.vcf-sbs-layer-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 54px minmax(0, 1fr);
+  gap: 0;
+  align-items: stretch;
+}
+
+/* Align Tier-1 Control Plane columns vertically with the 595px columns inside .vcf-premises-frame */
+.vcf-cp-split-row {
+  padding: 0 24px;
+}
+
+/* Tier 1 Control Plane Panel (Matches .azure-cloud-illustration shell & sizing) */
+.vcf-cp-panel {
+  border-radius: 30px;
+  padding: 18px 22px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.vcf-cp-panel.azure-cp-panel {
+  background:
+    radial-gradient(circle at 30% 25%, rgba(56, 189, 248, 0.24), transparent 55%),
+    radial-gradient(circle at 72% 30%, rgba(0, 120, 212, 0.28), transparent 60%),
+    linear-gradient(180deg, rgba(14, 36, 78, 0.9), rgba(8, 20, 46, 0.88));
+  border: 1.5px solid rgba(56, 189, 248, 0.5);
+  box-shadow:
+    0 20px 60px rgba(0, 120, 212, 0.24),
+    inset 0 2px 24px rgba(125, 211, 252, 0.16);
+}
+
+body.light-mode .vcf-cp-panel.azure-cp-panel {
+  background:
+    radial-gradient(circle at 30% 25%, rgba(186, 230, 253, 0.65), transparent 55%),
+    radial-gradient(circle at 72% 30%, rgba(224, 242, 254, 0.8), transparent 60%),
+    linear-gradient(180deg, #ffffff 0%, #f0f9ff 100%);
+  border: 1.5px solid rgba(14, 165, 233, 0.4);
+  box-shadow: 0 20px 50px rgba(2, 132, 199, 0.13);
+}
+
+.vcf-cp-panel.azure-cp-panel.is-disconn-cp {
+  background: linear-gradient(180deg, rgba(42, 28, 12, 0.92), rgba(24, 16, 8, 0.94));
+  border: 2px solid rgba(251, 191, 36, 0.55);
+  box-shadow: 0 20px 50px rgba(217, 119, 6, 0.16);
+}
+
+body.light-mode .vcf-cp-panel.azure-cp-panel.is-disconn-cp {
+  background: linear-gradient(180deg, #fffdf7 0%, #fef9ec 100%);
+  border: 2px solid rgba(217, 119, 6, 0.55);
+  box-shadow: 0 20px 50px rgba(217, 119, 6, 0.12);
+}
+
+.vcf-cp-panel.vmware-cp-panel {
+  background:
+    radial-gradient(circle at 30% 25%, rgba(148, 163, 184, 0.18), transparent 55%),
+    linear-gradient(180deg, rgba(24, 34, 54, 0.92), rgba(15, 23, 42, 0.95));
+  border: 1.5px solid rgba(148, 163, 184, 0.42);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+
+body.light-mode .vcf-cp-panel.vmware-cp-panel {
+  background:
+    radial-gradient(circle at 30% 25%, rgba(226, 232, 240, 0.72), transparent 55%),
+    linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+  border: 1.5px solid rgba(100, 116, 139, 0.34);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.08);
+}
+
+/* Control Plane Header Bar inside half-width .vcf-cp-panel (Matches .cloud-cp-top-header) */
+.vcf-cp-top-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.22);
+  flex-wrap: wrap;
+}
+
+body.light-mode .vcf-cp-top-header {
+  border-bottom-color: rgba(14, 165, 233, 0.24);
+}
+
+.vmware-cp-panel .vcf-cp-top-header {
+  border-bottom-color: rgba(148, 163, 184, 0.28);
+}
+
+.vcf-cp-panel.is-disconn-cp .vcf-cp-top-header {
+  border-bottom-color: rgba(217, 119, 6, 0.28);
+}
+
+body.disconnected .vcf-cp-panel .cloud-cp-dot {
+  background: #f59e0b;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.65);
+}
+
+.cloud-cp-dot.vmware-cp-dot,
+body.light-mode .cloud-cp-dot.vmware-cp-dot,
+body.disconnected .cloud-cp-dot.vmware-cp-dot {
+  background: #64748b;
+  box-shadow: none;
+}
+
+.cloud-cp-badge.vmware-cp-badge {
+  background: rgba(148, 163, 184, 0.16);
+  border-color: rgba(148, 163, 184, 0.4);
+  color: #e2e8f0;
+}
+
+body.light-mode .cloud-cp-badge.vmware-cp-badge {
+  background: #ffffff;
+  border-color: rgba(100, 116, 139, 0.35);
+  color: #334155;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+.cloud-cp-badge.vcf-disconn-badge {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+body.light-mode .cloud-cp-badge.vcf-disconn-badge {
+  background: #fffbeb;
+  border-color: rgba(217, 119, 6, 0.45);
+  color: #92400e;
+}
+
+.vcf-cp-top-header .unified-cp-title-pill {
+  padding: 7px 15px 7px 11px;
+}
+
+.vcf-cp-pill-icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
+.vcf-pill-monogram {
+  display: inline-grid;
+  place-items: center;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: 0.04em;
+}
+
+.unified-cp-title-pill.vmware-cp-pill,
+body.disconnected .unified-cp-title-pill.vmware-cp-pill,
+body.light-mode.disconnected .unified-cp-title-pill.vmware-cp-pill {
+  background: linear-gradient(135deg, #334155, #475569);
+  border-color: #94a3b8;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
+}
+
+.unified-cp-title-pill.vcf-disconn-pill {
+  background: linear-gradient(135deg, #b45309, #d97706);
+  border-color: #fde68a;
+  box-shadow: 0 6px 18px rgba(217, 119, 6, 0.26);
+}
+
+/* 3x2 Grid of native .icon-orb.cp-service-orb tiles inside half-width Control Plane */
+.vcf-cp-orbs-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+body.light-mode .icon-orb.cp-service-orb.vmware-cp-orb {
+  border-color: rgba(148, 163, 184, 0.34);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+}
+
+body.light-mode .icon-orb.cp-service-orb.vmware-cp-orb:hover {
+  background: #f8fafc;
+  border-color: #64748b;
+}
+
+.icon-orb.cp-service-orb.vmware-cp-orb img,
+.service-tile.vmware-service-tile img {
+  filter: none;
+}
+
+body.light-mode .vcf-cp-panel.is-disconn-cp .icon-orb.cp-service-orb {
+  background: #ffffff;
+  border-color: rgba(217, 119, 6, 0.32);
+}
+
+/* Center Role Bridge Column (54px wide — matches 2-Site gap) */
+.vcf-role-bridge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: pointer;
+  padding: 0;
+  z-index: 3;
+}
+
+.vcf-role-bridge::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, rgba(56, 189, 248, 0.5) 0 4px, transparent 4px 8px);
+  z-index: 0;
+}
+
+body.light-mode .vcf-role-bridge::before {
+  background: repeating-linear-gradient(90deg, #94a3b8 0 4px, transparent 4px 8px);
+}
+
+.vcf-bridge-badge {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: #0f172a;
+  border: 1.5px solid rgba(56, 189, 248, 0.45);
+  text-align: center;
+  min-width: 58px;
+  white-space: nowrap;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+body.light-mode .vcf-role-bridge .vcf-bridge-badge {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.07);
+}
+
+.vcf-role-bridge:hover .vcf-bridge-badge {
+  transform: scale(1.05);
+  border-color: #0284c7;
+}
+
+.vcf-bridge-arrows {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #38bdf8;
+  line-height: 1;
+}
+
+body.light-mode .vcf-bridge-arrows {
+  color: #0284c7;
+}
+
+.vcf-bridge-label {
+  font-size: 0.56rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #e2e8f0;
+  line-height: 1.15;
+}
+
+body.light-mode .vcf-bridge-label {
+  color: #475569;
+}
+
+/* Row 2 Services Ribbons inside .vcf-premises-frame (3x2 grid of native .service-tile) */
+.vcf-services-card {
+  min-width: 0;
+  margin: 0;
+}
+
+.services-showcase-row.vcf-services-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.vmware-services-card {
+  border-color: rgba(148, 163, 184, 0.36);
+}
+
+body.light-mode .vmware-services-card {
+  border-color: rgba(148, 163, 184, 0.38);
+}
+
+.ribbon-label.vmware-ribbon-label,
+body.light-mode .ribbon-label.vmware-ribbon-label {
+  color: #475569;
+}
+
+body:not(.light-mode) .ribbon-label.vmware-ribbon-label {
+  color: #cbd5e1;
+}
+
+body.light-mode .service-tile.vmware-service-tile .service-tile-text small {
+  color: #475569;
+}
+
+body:not(.light-mode) .service-tile.vmware-service-tile .service-tile-text small {
+  color: #cbd5e1;
+}
+
+body.light-mode .service-tile.vmware-service-tile:hover {
+  border-color: #64748b;
+  box-shadow: 0 10px 22px rgba(15, 23, 42, 0.1);
+}
+
+/* Row 3 Datacenter Cluster Buildings (Matches Site 1 & Site B in 2nd Site DR) */
+.vcf-dc-building {
+  min-width: 0;
+}
+
+body.disconnected .vcf-dc-building {
+  padding: 24px 26px 26px;
+}
+
+body.light-mode .datacenter-building.vmware-dc-building {
+  border-color: rgba(100, 116, 139, 0.34);
+}
+
+body:not(.light-mode) .datacenter-building.vmware-dc-building {
+  border-color: rgba(148, 163, 184, 0.38);
+}
+
+body.light-mode .building-icon.vmware-bldg-icon {
+  background: #f1f5f9;
+  border-color: rgba(100, 116, 139, 0.35);
+}
+
+body.light-mode .arc-resource-bridge-pill.vmware-rb-pill,
+body.light-mode.disconnected .arc-resource-bridge-pill.vmware-rb-pill {
+  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+  border-color: rgba(100, 116, 139, 0.42);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06);
+}
+
+body.light-mode .vmware-rb-pill .arc-rb-text strong,
+body.light-mode.disconnected .vmware-rb-pill .arc-rb-text strong {
+  color: #1e293b;
+}
+
+body.light-mode .vmware-rb-pill .arc-rb-text small,
+body.light-mode.disconnected .vmware-rb-pill .arc-rb-text small {
+  color: #475569;
+}
+
+.vcf-simple-cluster-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vcf-simple-nodes-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.vcf-node-card {
+  cursor: pointer;
+}
+
+.vcf-node-card:hover {
+  transform: translateY(-2px);
+  border-color: #38bdf8;
+}
+
+body.light-mode .vmware-node-card {
+  border-color: #cbd5e1;
+}
+
+body.light-mode .vmware-node-card:hover {
+  border-color: #64748b;
+}
+
+.vcf-node-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.55);
+  flex-shrink: 0;
+}
+
+.vcf-simple-node-body {
+  padding: 10px 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vcf-node-role {
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: #93c5fd;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.light-mode .vcf-node-role {
+  color: #0284c7;
+}
+
+.vmware-node-card .vcf-node-role {
+  color: #cbd5e1;
+}
+
+body.light-mode .vmware-node-card .vcf-node-role {
+  color: #475569;
+}
+
+.vcf-nvme-mini {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.vcf-nvme-mini i {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #0ea5e9, #10b981);
+  opacity: 0.85;
+}
+
+.vcf-nvme-mini.vmware-nvme-mini i {
+  background: linear-gradient(90deg, #64748b, #10b981);
+  opacity: 0.78;
+}
+
+.shared-storage-bar.vmware-storage-bar {
+  cursor: pointer;
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.18), rgba(16, 185, 129, 0.18), rgba(148, 163, 184, 0.18));
+  border-color: rgba(148, 163, 184, 0.42);
+}
+
+body.light-mode .shared-storage-bar.vmware-storage-bar {
+  background: linear-gradient(90deg, #f1f5f9, #ecfdf5, #f1f5f9);
+  border-color: rgba(100, 116, 139, 0.38);
+  color: #1e293b;
+}
+
+.vcf-dc-building .shared-storage-bar {
+  cursor: pointer;
+}
+
+/* Focus ring when clicking a center layer bridge */
+.vcf-sbs-layer-row.is-focused-layer > .vcf-cp-panel,
+.vcf-sbs-layer-row.is-focused-layer > .vcf-services-card,
+.vcf-sbs-layer-row.is-focused-layer > .vcf-dc-building {
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.24), 0 18px 44px rgba(2, 132, 199, 0.14);
+}
+
+.vcf-sbs-layer-row.is-focused-layer .vcf-bridge-badge {
+  border-color: #0284c7;
+  background: #e0f2fe;
+}
+
+body:not(.light-mode) .vcf-sbs-layer-row.is-focused-layer .vcf-bridge-badge {
+  background: rgba(14, 165, 233, 0.22);
+}
+
+@media (max-width: 1080px) {
+  .vcf-cp-split-row {
+    padding: 0;
+  }
+  .vcf-sbs-layer-row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .vcf-role-bridge::before {
+    display: none;
+  }
+  .vcf-cp-orbs-grid,
+  .services-showcase-row.vcf-services-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .vcf-simple-nodes-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 

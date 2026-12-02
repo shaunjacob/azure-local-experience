@@ -28,6 +28,18 @@ const catalogEmptyState = document.getElementById('catalogEmptyState');
 const scenarioQuickStrip = document.getElementById('scenarioQuickStrip');
 const scenarioControlBar = document.getElementById('scenarioControlBar');
 
+const mobileAppShell = document.getElementById('mobileAppShell');
+const mobTopBar = document.getElementById('mobTopBar');
+const mobStage = document.getElementById('mobStage');
+const mobStoryDeck = document.getElementById('mobStoryDeck');
+const mobSheetBackdrop = document.getElementById('mobSheetBackdrop');
+const mobSheetPanel = document.getElementById('mobSheetPanel');
+let mobSyncRaf = 0;
+let mobOpenSheetType = null;
+let mobInspectedNodeIdx = null;
+let mobInspectedSiteNum = 1;
+let mobSelectedCategory = 'All';
+
 const headlineText = document.getElementById('headlineText');
 const subheadText = document.getElementById('subheadText');
 const cpLocationLabel = document.getElementById('cpLocationLabel');
@@ -113,6 +125,7 @@ const asrCloudVmSlot = document.getElementById('asrCloudVmSlot');
 const asrStandbyHint = document.getElementById('asrStandbyHint');
 const asrStatusSub = document.getElementById('asrStatusSub');
 const defaultAsrStandbyHtml = asrStandbyHint.innerHTML;
+const vcfSideBySideStage = document.getElementById('vcfSideBySideStage');
 
 const visualStage = document.getElementById('visualStage');
 const canvas = document.getElementById('flowCanvas');
@@ -154,6 +167,7 @@ let ragStep = 0;
 let visionStep = 0;
 let aiScenarioBusy = false;
 let aiScenarioRunId = 0;
+let vcfStep = 0;
 let deploymentPodCount = 0;
 let deploymentRunId = 0;
 
@@ -967,6 +981,7 @@ function applyClusterStorageMode(siteNum, nextStgMode, announce = false) {
     renderHvSite2StandbyState();
     if (announce) renderScenarioControlBar();
   }
+  if (typeof scheduleMobileSync === 'function') scheduleMobileSync();
   setTimeout(resizeCanvas, 80);
 
   if (announce) {
@@ -1026,15 +1041,22 @@ function flyWorkloadPill(pill, targetContainer, showRestartState = true, customD
 
   requestAnimationFrame(() => {
     const lastRect = pill.getBoundingClientRect();
-    const dx = firstRect.left - lastRect.left;
-    const dy = firstRect.top - lastRect.top;
+    const hasBothRects = firstRect.width > 0 && lastRect.width > 0;
+    const dx = hasBothRects ? (firstRect.left - lastRect.left) : 0;
+    const dy = hasBothRects ? (firstRect.top - lastRect.top) : 0;
 
     pill.animate(
-      [
-        { transform: `translate(${dx}px, ${dy}px) scale(1.06)` },
-        { transform: `translate(${dx * 0.5}px, ${Math.min(dy, 0) - 26}px) scale(1.1)`, offset: 0.5 },
-        { transform: 'translate(0, 0) scale(1)' }
-      ],
+      hasBothRects
+        ? [
+            { transform: `translate(${dx}px, ${dy}px) scale(1.06)` },
+            { transform: `translate(${dx * 0.5}px, ${Math.min(dy, 0) - 26}px) scale(1.1)`, offset: 0.5 },
+            { transform: 'translate(0, 0) scale(1)' }
+          ]
+        : [
+            { transform: 'scale(0.92)', opacity: 0.55 },
+            { transform: 'scale(1.04)', opacity: 1, offset: 0.5 },
+            { transform: 'scale(1)', opacity: 1 }
+          ],
       {
         duration: customDuration,
         easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
@@ -1152,6 +1174,12 @@ function setMode(nextMode, initiator = 'scenario') {
   } else if (scenario === 'sovereign-rag') {
     syncSovereignRagCopy();
     renderScenarioControlBar();
+  } else if (scenario === 'vmware-vcf') {
+    syncVmwareVcfPresentation();
+    renderScenarioControlBar();
+    setTimeout(() => {
+      if (scenario === 'vmware-vcf') syncVmwareVcfPresentation();
+    }, 220);
   }
   trackVisualizerEvent('connection_mode_changed', {
     newMode: mode,
@@ -1160,6 +1188,7 @@ function setMode(nextMode, initiator = 'scenario') {
   });
   setTimeout(resizeCanvas, 260);
   setTimeout(resizeCanvas, 820);
+  if (typeof scheduleMobileSync === 'function') scheduleMobileSync();
 }
 
 btnConnected.addEventListener('click', () => setMode('connected', 'user'));
@@ -1188,6 +1217,19 @@ const SCENARIO_CATALOG = [
     cloudOnly: false,
     desc: 'Explore a 4-node Azure Local cluster running VMs, AKS, SQL, and Foundry Local AI—managed from Azure or air-gapped.',
     chips: ['4-Node Cluster', 'S2D / SAN Toggle', 'Connected & Air-Gapped']
+  },
+  {
+    id: 'vmware-vcf',
+    title: 'Coming from VMware',
+    shortLabel: 'Coming from VMware',
+    bentoSub: 'Side-by-Side Architecture',
+    ruleSummary: 'Control Plane ↔ vCenter, Services & Hyper-V/S2D ↔ ESX/vSAN',
+    category: 'Architecture & Outage',
+    iconHtml: '🧭',
+    accent: 'accent-emerald',
+    cloudOnly: false,
+    desc: 'Translate Azure Local into familiar VMware Cloud Foundation (VCF 9) concepts across control planes, platform services, compute, and storage.',
+    chips: ['Control Plane ↔ vCenter', 'Services Mapping', 'Hyper-V/S2D ↔ ESX/vSAN']
   },
   {
     id: 'wan-outage',
@@ -1308,6 +1350,7 @@ const SCENARIO_CATALOG = [
   },
   {
     id: 'edge-vision',
+    hidden: true,
     title: 'AI Camera Safety',
     shortLabel: 'AI Camera Safety',
     bentoSub: 'Local Video · Cloud Alerts',
@@ -1319,7 +1362,7 @@ const SCENARIO_CATALOG = [
     desc: 'Watch live security & workplace cameras with AI on your servers. Heavy video stays inside your building while tiny alerts go to Azure Monitor.',
     chips: ['Video Stays On-Site', 'Restricted Zone Alerts', 'Saves Internet Bandwidth']
   }
-];
+].filter(item => !item.hidden);
 
 // ============================================================================
 // TELEMETRY & SCENARIO USAGE ANALYTICS (Azure Application Insights)
@@ -1608,6 +1651,7 @@ function stopDemoAutoPlay() {
 }
 
 function clearAllScenarioStates() {
+  scenario = 'default';
   stopDemoAutoPlay();
   deploymentRunId += 1;
   deploymentPodCount = 0;
@@ -1618,6 +1662,7 @@ function clearAllScenarioStates() {
   ragStep = 0;
   visionStep = 0;
   aiScenarioBusy = false;
+  vcfStep = 1;
   cableCut = false;
   hvReplicationOn = false;
   twoSiteDrMethod = 'hyperv';
@@ -1644,11 +1689,13 @@ function clearAllScenarioStates() {
     'scenario-confidential-computing',
     'scenario-sovereign-rag',
     'scenario-edge-vision',
+    'scenario-vmware-vcf',
     'vision-alert-detected',
     'cvm-attested',
     'cvm-key-released',
     'cvm-policy-denied'
   );
+  clearVmwareVcfDecorations();
   if (primaryStorageBar) {
     primaryStorageBar.classList.remove('ai-storage-active');
     primaryStorageBar.innerHTML = '<span>⇄ Shared S2D Storage Pool (Internal NVMe)</span>';
@@ -1688,6 +1735,7 @@ function selectScenario(nextScenario) {
   pendingScenarioTriggerSource = 'programmatic';
   const prevScenario = scenario;
   closeDeployChooser(false);
+  closeMobileSheet();
   if (nextScenario === 'confidential-computing' && (mode === 'disconnected' || cableCut)) {
     showToast(
       'Connected Mode Required',
@@ -1791,6 +1839,10 @@ function selectScenario(nextScenario) {
     if (mode === 'disconnected') setMode('connected');
     body.classList.add('scenario-edge-vision');
     initEdgeVisionScenario();
+    renderScenarioControlBar();
+  } else if (scenario === 'vmware-vcf') {
+    body.classList.add('scenario-vmware-vcf');
+    initVmwareVcfScenario();
     renderScenarioControlBar();
   }
 
@@ -2080,6 +2132,11 @@ function renderScenarioControlBar() {
         : `▶ Next: ${['Install Camera AI', 'Watch Live Cameras', 'Detect Restricted Entry'][visionStep]}`);
     nextActionCmd = 'vis-next';
     canPlayAll = true;
+  } else if (scenario === 'vmware-vcf') {
+    stepsData = [];
+    nextActionLabel = '';
+    nextActionCmd = '';
+    canPlayAll = false;
   }
 
   const stepperNodesHtml = stepsData.map((st, idx) => {
@@ -2270,6 +2327,12 @@ function renderScenarioControlBar() {
       } else {
         advanceEdgeVisionStep();
       }
+    } else if (scenario === 'vmware-vcf') {
+      if (vcfStep >= 3) {
+        setVmwareVcfStep(1, true);
+      } else {
+        setVmwareVcfStep(vcfStep + 1, true);
+      }
     }
   }
 
@@ -2319,6 +2382,22 @@ function renderScenarioControlBar() {
         demoAutoPlayActive = true;
         renderScenarioControlBar();
         scheduleAiScenarioSteps('edge-vision', [300, 3300, 6800]);
+        return;
+      }
+      if (scenario === 'vmware-vcf') {
+        setVmwareVcfStep(1, true);
+        demoAutoPlayActive = true;
+        renderScenarioControlBar();
+        [3400, 6800].forEach((ms, idx) => {
+          demoAutoPlayTimers.push(setTimeout(() => {
+            if (!demoAutoPlayActive || scenario !== 'vmware-vcf') return;
+            setVmwareVcfStep(idx + 2, true);
+            if (idx === 1) {
+              demoAutoPlayActive = false;
+              renderScenarioControlBar();
+            }
+          }, ms));
+        });
         return;
       }
       demoAutoPlayActive = true;
@@ -2530,6 +2609,16 @@ function renderScenarioControlBar() {
     });
   });
 
+  scenarioQuickStrip.querySelectorAll('[data-c1-vcf]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      stopDemoAutoPlay();
+      const targetStep = Number(btn.getAttribute('data-c1-vcf'));
+      if (targetStep >= 1 && targetStep <= 3) {
+        setVmwareVcfStep(targetStep, true);
+      }
+    });
+  });
+
   // =========================================================================
   // OPTION 5: TOP-RIGHT HEADER SCENARIOS DROPDOWN + SKYWAY GAP STEP BAR
   // =========================================================================
@@ -2538,6 +2627,7 @@ function renderScenarioControlBar() {
 
   const SHORT_SCENARIO_LABELS = {
     'default': 'Overview',
+    'vmware-vcf': 'Coming from VMware',
     'wan-outage': 'Internet Outage',
     'node-failure': 'Node Failure (HA)',
     'asr': 'Cloud DR (ASR)',
@@ -2595,8 +2685,10 @@ function renderScenarioControlBar() {
     if (scenario === 'default') {
       skywayScenarioStepBar.hidden = true;
       skywayScenarioStepBar.innerHTML = '';
+      body.classList.remove('has-active-stepbar');
     } else {
       skywayScenarioStepBar.hidden = false;
+      body.classList.add('has-active-stepbar');
       const stepBoxes = Array.from(scenarioQuickStrip.querySelectorAll('.c1-step-box'));
       const nextBtnOrig = scenarioQuickStrip.querySelector('[data-c1-next-action]');
       const playAllOrig = scenarioQuickStrip.querySelector('[data-c1-play-all]');
@@ -2613,13 +2705,20 @@ function renderScenarioControlBar() {
         `;
       }).join('');
 
+      const hasStepControls = Boolean(extraChipsHtml || stepsHtml || nextBtnOrig || playAllOrig);
       skywayScenarioStepBar.innerHTML = `
-        <strong style="font-size:0.75rem; color:#0284c7;">${currentMeta.shortLabel}:</strong>
-        ${extraChipsHtml}
-        ${stepsHtml}
-        ${nextBtnOrig ? `<button type="button" class="m-next-btn" id="opt5NextProxy" ${nextBtnOrig.disabled ? 'disabled' : ''}>${nextBtnOrig.textContent.trim()}</button>` : ''}
-        ${playAllOrig ? `<button type="button" class="m-playall-btn" id="opt5PlayAllProxy" ${playAllOrig.disabled ? 'disabled' : ''}>${playAllOrig.textContent.trim()}</button>` : ''}
-        <button type="button" class="m-clear-btn" id="opt5ClearProxy">✕ Clear</button>
+        <div class="skyway-bar-head">
+          <strong class="skyway-bar-title">${currentMeta.shortLabel}${hasStepControls ? ':' : ''}</strong>
+        </div>
+        ${extraChipsHtml ? `<div class="skyway-chips-scroll">${extraChipsHtml}</div>` : ''}
+        ${stepsHtml ? `<div class="skyway-steps-scroll">${stepsHtml}</div>` : ''}
+        ${(nextBtnOrig || playAllOrig) ? `
+          <div class="skyway-bar-actions">
+            ${nextBtnOrig ? `<button type="button" class="m-next-btn" id="opt5NextProxy" ${nextBtnOrig.disabled ? 'disabled' : ''}>${nextBtnOrig.textContent.trim()}</button>` : ''}
+            ${playAllOrig ? `<button type="button" class="m-playall-btn" id="opt5PlayAllProxy" ${playAllOrig.disabled ? 'disabled' : ''}>${playAllOrig.textContent.trim()}</button>` : ''}
+          </div>
+        ` : ''}
+        <button type="button" class="m-clear-btn skyway-desktop-clear" id="opt5ClearProxy" data-opt5-clear="true">✕ Clear</button>
       `;
 
       document.getElementById('opt5NextProxy')?.addEventListener('click', () => {
@@ -2628,9 +2727,11 @@ function renderScenarioControlBar() {
       document.getElementById('opt5PlayAllProxy')?.addEventListener('click', () => {
         playAllOrig.click();
       });
-      document.getElementById('opt5ClearProxy')?.addEventListener('click', () => {
-        pendingScenarioTriggerSource = 'clear';
-        selectScenario('default');
+      skywayScenarioStepBar.querySelectorAll('[data-opt5-clear]').forEach(clearBtn => {
+        clearBtn.addEventListener('click', () => {
+          pendingScenarioTriggerSource = 'clear';
+          selectScenario('default');
+        });
       });
       skywayScenarioStepBar.querySelectorAll('[data-opt5-step]').forEach(el => {
         el.addEventListener('click', () => {
@@ -2638,6 +2739,10 @@ function renderScenarioControlBar() {
           stepBoxes[idx]?.click();
         });
       });
+      const activeMobileStep = skywayScenarioStepBar.querySelector('.m-step-pill.active');
+      if (activeMobileStep && window.innerWidth <= 768) {
+        activeMobileStep.scrollIntoView({ block: 'nearest', inline: 'center' });
+      }
 
       // Wire Site B node count & Rack-Aware zone chips inside the Skyway bar
       skywayScenarioStepBar.querySelectorAll('[data-s2-count]').forEach(chip => {
@@ -2667,6 +2772,7 @@ function renderScenarioControlBar() {
       });
     }
   }
+  if (typeof scheduleMobileSync === 'function') scheduleMobileSync();
 }
 
 document.addEventListener('click', () => {
@@ -4148,92 +4254,53 @@ function advanceSovereignRagStep() {
   ];
   if (stepLabels[ragStep]) trackScenarioStep(stepLabels[ragStep]);
 
-  const runId = aiScenarioRunId;
   const cols = Array.from(primaryNodesRow?.querySelectorAll('.node-column') || []);
   const node3Slot = getWorkloadBox(cols[2]);
   const aksNode3 = primaryWorkloadsRow?.querySelector('[data-vm-name="AKS-Node-03"]');
   const sqlVm = primaryWorkloadsRow?.querySelector('[data-vm-name="SQL-Srv-01"]');
   const foundryVm = primaryWorkloadsRow?.querySelector('[data-vm-name="Foundry-AI-01"]');
-  const primaryRb = getPrimaryResourceBridgeEl();
-  const controlOriginEl = (mode === 'disconnected' && mgmtClusterBox) ? mgmtClusterBox : primaryRb;
-
-  aiScenarioBusy = true;
-  renderRagVisualStage();
-  renderScenarioControlBar();
 
   if (ragStep === 0) {
-    runAiBurst(controlOriginEl, aksNode3 || cols[2], '#10b981', 'START LOCAL AI', runId, 'sovereign-rag', () => {
-      let ragPill = primaryWorkloadsRow?.querySelector('[data-vm-name="Private-AI-Chat"]');
-      if (!ragPill && node3Slot) {
-        ragPill = createVmPillElement({
-          name: 'Private-AI-Chat',
-          icon: 'icons/foundry-rag.svg',
-          cls: 'ai',
-          extraClass: 'rag-agent-pill ai-pulse-active',
-          replicable: false
-        });
-        node3Slot.appendChild(ragPill);
-      }
-      if (aksNode3) setWorkerPodCount(aksNode3, 5, { boosted: true });
-      if (foundryVm) foundryVm.classList.add('ai-pulse-active');
-      markGpuNodesReady([2, 3], '⚡ GPU Active · Local AI', true);
-
-      aiScenarioBusy = false;
-      ragStep = 1;
-      renderRagVisualStage();
-      renderScenarioControlBar();
-      showToast(
-        'Step 1: Local AI Started',
-        'AI is now running on GPU Nodes 3 & 4 inside your datacenter.',
-        'icons/foundry-rag.svg'
-      );
-    });
-    return;
-  }
-
-  const ragPill = primaryWorkloadsRow?.querySelector('[data-vm-name="Private-AI-Chat"]') || aksNode3;
-  const activeStorageEl = getActivePrimaryStorageEl();
-
-  if (ragStep === 1) {
-    if (sqlVm) sqlVm.classList.add('ai-sql-linked');
-    runAiBurst(sqlVm, activeStorageEl, '#0284c7', 'READ LOCAL SQL & FILES', runId, 'sovereign-rag', () => {
-      runAiBurst(activeStorageEl, ragPill, '#10b981', 'LINK TO LOCAL AI', runId, 'sovereign-rag', () => {
-        ragStep = 2;
-        syncAiStorageHighlight();
-        aiScenarioBusy = false;
-        renderRagVisualStage();
-        renderScenarioControlBar();
-        showToast(
-          'Step 2: Private Data Linked',
-          'SQL-Srv-01 and local company files are connected to your local AI — nothing uploaded to the cloud.',
-          'icons/foundry-rag.svg'
-        );
+    if (!primaryWorkloadsRow?.querySelector('[data-vm-name="Private-AI-Chat"]') && node3Slot) {
+      const ragPill = createVmPillElement({
+        name: 'Private-AI-Chat',
+        icon: 'icons/foundry-rag.svg',
+        cls: 'ai',
+        extraClass: 'rag-agent-pill ai-pulse-active',
+        replicable: false
       });
-    });
-    return;
+      node3Slot.appendChild(ragPill);
+    }
+    if (aksNode3) setWorkerPodCount(aksNode3, 5, { boosted: true });
+    if (foundryVm) foundryVm.classList.add('ai-pulse-active');
+    markGpuNodesReady([2, 3], '⚡ GPU Active · Local AI', true);
+    ragStep = 1;
+    showToast(
+      'Step 1: Local AI Started',
+      'AI is now running on GPU Nodes 3 & 4 inside your datacenter.',
+      'icons/foundry-rag.svg'
+    );
+  } else if (ragStep === 1) {
+    if (sqlVm) sqlVm.classList.add('ai-sql-linked');
+    ragStep = 2;
+    syncAiStorageHighlight();
+    showToast(
+      'Step 2: Private Data Linked',
+      'SQL-Srv-01 and local company files are connected to your local AI — nothing uploaded to the cloud.',
+      'icons/foundry-rag.svg'
+    );
+  } else {
+    ragStep = 3;
+    showToast(
+      'Step 3: Question Answered Privately!',
+      'Your local servers read SQL-Srv-01 and answered the question on-site — 0 bytes sent to the cloud.',
+      'icons/foundry-rag.svg'
+    );
   }
 
-  const promptCard = document.getElementById('aiRagPromptCard') || aiScenarioBanner;
-  const answerCard = document.getElementById('aiRagAnswerCard') || aiScenarioBanner;
-
-  runAiBurst(promptCard, ragPill, '#0284c7', '1. ASK QUESTION', runId, 'sovereign-rag', () => {
-    runAiBurst(ragPill, sqlVm, '#0284c7', '2. CHECK SQL DATA', runId, 'sovereign-rag', () => {
-      runAiBurst(sqlVm, foundryVm, '#8b5cf6', '3. GENERATE ANSWER', runId, 'sovereign-rag', () => {
-        const latestAnswerEl = document.getElementById('aiRagAnswerCard') || answerCard;
-        runAiBurst(foundryVm, latestAnswerEl, '#10b981', '4. ANSWER ON-SITE', runId, 'sovereign-rag', () => {
-          ragStep = 3;
-          aiScenarioBusy = false;
-          renderRagVisualStage();
-          renderScenarioControlBar();
-          showToast(
-            'Step 3: Question Answered Privately!',
-            'Your local servers read SQL-Srv-01 and answered the question on-site — 0 bytes sent to the cloud.',
-            'icons/foundry-rag.svg'
-          );
-        }, 0.02);
-      }, 0.02);
-    }, 0.02);
-  }, 0.02);
+  renderRagVisualStage();
+  renderScenarioControlBar();
+  scheduleMobileSync();
 }
 
 function renderVisionVisualStage() {
@@ -4448,6 +4515,345 @@ function scheduleAiScenarioSteps(targetScenario, delays) {
     }, delay);
     demoAutoPlayTimers.push(timer);
   });
+}
+
+// ============================================================================
+// GUIDED SCENARIO: "COMING FROM VMWARE VCF" — OPTION A SIDE-BY-SIDE ARCHITECTURE
+// ============================================================================
+function clearVmwareVcfDecorations() {
+  delete body.dataset.vcfStep;
+  delete body.dataset.vcfSide;
+  if (vcfSideBySideStage) {
+    vcfSideBySideStage.hidden = true;
+    vcfSideBySideStage.innerHTML = '';
+  }
+}
+
+function syncVmwareVcfPresentation() {
+  if (!vcfSideBySideStage || scenario !== 'vmware-vcf') return;
+
+  body.dataset.vcfStep = String(vcfStep);
+  vcfSideBySideStage.hidden = false;
+
+  const isDisconn = mode === 'disconnected';
+
+  headlineText.textContent = isDisconn
+    ? 'Azure Local (Air-Gapped) ↔ VMware VCF'
+    : 'Azure Local ↔ VMware Cloud Foundation (VCF)';
+  subheadText.innerHTML = 'Core platform alongside optional services and third-party products — click any component to compare.';
+
+  const azCpOrbs = isDisconn
+    ? [
+        { icon: 'icons/portal.svg', title: 'Local Portal', sub: 'Management UI', cls: 'az-orb', tip: 'Local Azure Portal ↔ VMware vCenter (vSphere Client)|Local browser management portal hosted on the 3-node management cluster for air-gapped operations.|icons/portal.svg' },
+        { icon: 'icons/azure-arc.svg', title: 'Local ARM & CLI', sub: 'APIs & Automation', cls: 'az-orb', tip: 'Local ARM & CLI ↔ vCenter APIs, VCF CLI & PowerCLI|Run standard Az CLI, PowerShell, and Bicep templates offline against local ARM endpoints.|icons/azure-arc.svg' },
+        { icon: 'icons/monitor.svg', title: 'Local Monitor', sub: 'Metrics & Logs', cls: 'az-orb', tip: 'Local Monitoring ↔ VCF Operations|Collects node, storage, and workload metrics and logs locally inside your sovereign boundary.|icons/monitor.svg' },
+        { icon: 'icons/entra.svg', title: 'AD / PKI', sub: 'Identity & RBAC', cls: 'az-orb', tip: 'Local Identity (AD DS / AD FS / PKI) ↔ VCF Single Sign-On + AD|Integrates directly with enterprise Active Directory, DNS, and internal PKI certificates.|icons/entra.svg' },
+        { icon: 'icons/policy.svg', title: 'Local Policy', sub: 'Security & Policy', cls: 'az-orb', tip: 'Local Azure Policy & SDN ↔ NSX and optional vDefend|Enforces network security and compliance guardrails locally when provisioning resources.|icons/policy.svg' },
+        { icon: 'icons/key-vault.svg', title: 'Local Key Vault', sub: 'Keys & Secrets', cls: 'az-orb', tip: 'Azure Local Key Vault ↔ vSphere Native Key Provider|Azure Key Vault stores keys, secrets, and certificates. The vSphere Native Key Provider is a built-in vSphere key provider, not a secrets vault; an external KMIP key server is a separate optional integration.|icons/key-vault.svg' }
+      ]
+    : [
+        { icon: 'icons/portal.svg', title: 'Portal & ARM', sub: 'Management UI', cls: 'az-orb', tip: 'Azure Portal + ARM ↔ VMware vCenter|Centralized cloud inventory, RBAC, and ARM/Bicep automation across single or multi-site clusters.|icons/portal.svg' },
+        { icon: 'icons/updates.svg', title: 'Update Manager', sub: 'Lifecycle Mgmt', cls: 'az-orb', tip: 'Azure Update Manager + CAU ↔ VCF Operations fleet management, SDDC Manager & vSphere Lifecycle Manager|Lifecycle tools coordinate VCF component and ESX host updates; Azure Update Manager and CAU are not exact product equivalents.|icons/updates.svg' },
+        { icon: 'icons/monitor.svg', title: 'Azure Monitor', sub: 'Metrics & Logs', cls: 'az-orb', tip: 'Azure Monitor & Log Analytics ↔ VCF Operations|Observability and log capabilities are comparable in purpose, but are separate products with different scope and integrations.|icons/monitor.svg' },
+        { icon: 'icons/entra.svg', title: 'Entra ID', sub: 'Identity & RBAC', cls: 'az-orb', tip: 'Microsoft Entra ID ↔ VCF Single Sign-On (Identity Broker)|Unified cloud identity, Conditional Access, and role-based access control.|icons/entra.svg' },
+        { icon: 'icons/defender.svg', title: 'Defender & Policy', sub: 'Security & Policy', cls: 'az-orb', tip: 'Defender for Cloud, Policy & SDN ↔ NSX and optional vDefend|Threat protection, micro-segmentation, and guest/host desired-state baselines use different product scopes and entitlements.|icons/defender.svg' },
+        { icon: 'icons/key-vault.svg', title: 'Key Vault', sub: 'Keys & Secrets', cls: 'az-orb', tip: 'Azure Key Vault ↔ vSphere Native Key Provider|Azure Key Vault manages keys, secrets, and certificates. vSphere Native Key Provider supplies vSphere encryption keys; an external KMIP key server is optional and is not included in the built-in provider.|icons/key-vault.svg' }
+      ];
+
+  const vcfCpOrbs = [
+    { icon: 'icons/vcf-vcenter.svg', title: 'VMware vCenter', sub: 'Management UI', cls: '', tip: 'VMware vCenter Server ↔ Azure Portal & ARM|Central vSphere Client inventory, host configuration, and workload management appliance.|icons/vcf-vcenter.svg' },
+    { icon: 'icons/vcf-ops.svg', title: 'VCF Operations', sub: 'Fleet, Ops & Lifecycle', cls: '', tip: 'VCF Operations ↔ Azure Monitor & Update Manager|VCF Operations is a required fleet component providing centralized operations, monitoring, log analysis, and fleet management. VCF fleet lifecycle services orchestrate component lifecycle; SDDC Manager and vSphere Lifecycle Manager handle their respective lifecycle tasks.|icons/vcf-ops.svg' },
+    { icon: 'icons/vcf-lcm.svg', title: 'VCF Automation', sub: 'Self-Service & APIs', cls: '', tip: 'VCF Automation ↔ Azure Resource Manager & Arc-enabled services|Broadcom VCF platform component for infrastructure self-service and automation. Deployment pattern and available functions depend on the VCF design; it is not a third-party service.|icons/vcf-lcm.svg' },
+    { icon: 'icons/vcf-sso.svg', title: 'VCF Single Sign-On', sub: 'Identity Broker', cls: '', tip: 'VCF Single Sign-On (Identity Broker) ↔ Entra ID / AD|VCF identity broker federates supported identity providers and enables single sign-on for connected VCF components such as vCenter, NSX, and VCF Operations.|icons/vcf-sso.svg' },
+    { icon: 'icons/vcf-nsx-vdefend.svg', title: 'NSX & vDefend', sub: 'SDN · Firewall optional', cls: '', tip: 'VMware NSX and vDefend Firewall ↔ Defender, Policy & SDN|NSX provides VCF software-defined networking. vDefend Firewall and its advanced threat-prevention capabilities are separately entitled optional services, not implied by the NSX tile.|icons/vcf-nsx-vdefend.svg' },
+    { icon: 'icons/vcf-kms.svg', title: 'Native Key Provider', sub: 'Built-in · External KMS optional', cls: '', tip: 'vSphere Native Key Provider ↔ Azure Key Vault|The built-in vSphere Native Key Provider is included with vSphere and can enable vTPM without an external KMS. It is not a secrets vault. External KMIP key servers are separate integrations; encryption features also require the applicable product entitlement.|icons/vcf-kms.svg' }
+  ];
+
+  const azServices = [
+    { icon: 'icons/vm.svg', title: 'Virtual Machines', sub: 'Windows & Linux', cls: 'az-orb', tip: 'Azure Local VMs ↔ vSphere VMs|Run Windows Server and Linux virtual machines locally with Azure Arc management.|icons/vm.svg' },
+    { icon: 'icons/aks.svg', title: 'AKS Kubernetes', sub: 'Arc Containers', cls: 'az-orb', tip: 'AKS enabled by Azure Arc ↔ VKS (included with VCF)|Both provide Kubernetes on local infrastructure, but use different control planes and operational models. VKS requires a vSphere Supervisor enabled on the target cluster.|icons/aks.svg' },
+    { icon: 'icons/acr.svg', title: 'Container Registry', sub: 'Container Images', cls: 'az-orb', tip: 'Connected Registry (ACR) ↔ Harbor (open source)|Azure Container Registry is a Microsoft service. Harbor is an open-source registry that can be deployed separately as a vSphere Supervisor Service; it is not a Broadcom product bundled by default.|icons/acr.svg' },
+    { icon: 'icons/ai.svg', title: 'Foundry Local AI', sub: 'GPU & Local AI', cls: 'az-orb', tip: 'Foundry Local & Edge AI ↔ VMware Private AI Foundation with NVIDIA (optional)|Both can support local AI workloads, but their architectures and prerequisites differ. VMware Private AI Foundation with NVIDIA is an optional solution; entitlement and NVIDIA software requirements depend on the subscription and deployment.|icons/ai.svg' },
+    { icon: 'icons/asr.svg', title: 'Hyper-V & ASR DR', sub: 'Site Recovery', cls: 'az-orb', tip: 'Hyper-V Replica & Azure Site Recovery ↔ VMware Live Recovery (optional)|Both support recovery scenarios, but their site, cloud, and cyber-recovery capabilities differ. VMware Live Recovery is a separate advanced service, not a baseline VCF component.|icons/asr.svg' },
+    { icon: 'icons/avd.svg', title: 'Azure Virtual Desktop', sub: 'Virtual Desktops', cls: 'az-orb', tip: 'Azure Virtual Desktop ↔ Omnissa Horizon (third-party)|Azure Virtual Desktop provides cloud-managed virtual desktops on Azure Local. Omnissa Horizon is an independent third-party VDI product, not a Broadcom or VCF component.|icons/avd.svg' }
+  ];
+
+  const vcfServices = [
+    { icon: 'icons/vcf-vsphere-vm.svg', title: 'vSphere VMs', sub: 'Windows & Linux', cls: '', tip: 'vSphere Virtual Machines ↔ Azure Local VMs|Virtual machine compute and guest OS lifecycle running on VMware ESX clusters.|icons/vcf-vsphere-vm.svg' },
+    { icon: 'icons/vcf-vks.svg', title: 'VKS Kubernetes', sub: 'Included with VCF', cls: '', tip: 'vSphere Kubernetes Service (VKS) ↔ AKS on Azure Local|VKS is included with VCF. It provisions Kubernetes clusters through vSphere Supervisor, which must be enabled and configured on the target vSphere cluster; Supervisor is not automatically enabled on every cluster.|icons/vcf-vks.svg' },
+    { icon: 'icons/vcf-harbor.svg', title: 'Harbor Registry', sub: 'Open source · optional', cls: '', tip: 'Harbor open-source registry ↔ Azure Container Registry|Harbor is an open-source OCI registry that can be installed separately as a vSphere Supervisor Service. It is not a Broadcom product and is not automatically deployed with VCF.|icons/vcf-harbor.svg' },
+    { icon: 'icons/vcf-private-ai.svg', title: 'Private AI', sub: 'Optional · NVIDIA', cls: '', tip: 'VMware Private AI Foundation with NVIDIA ↔ Foundry Local AI|An optional solution built on VCF and NVIDIA components, not a baseline VCF capability. Private AI entitlement may depend on the VCF subscription; NVIDIA software and GPU requirements apply to the selected deployment.|icons/vcf-private-ai.svg' },
+    { icon: 'icons/vcf-live-recovery.svg', title: 'Live Recovery', sub: 'Optional', cls: '', tip: 'VMware Live Recovery ↔ Azure Site Recovery / Hyper-V Replica|A separate Broadcom advanced service, not a baseline VCF component. VMware Live Site Recovery is the current name for Site Recovery Manager (SRM); available protection and recovery capabilities depend on the selected licensed components.|icons/vcf-live-recovery.svg' },
+    { icon: 'icons/vcf-horizon.svg', title: 'Omnissa Horizon', sub: 'Third-party VDI', cls: '', tip: 'Omnissa Horizon ↔ Azure Virtual Desktop|Omnissa Horizon is an independent third-party VDI product, not a Broadcom or VCF component. Azure Virtual Desktop is a Microsoft service; deployment and management requirements differ.|icons/vcf-horizon.svg' }
+  ];
+
+  const azNodes = [
+    { label: 'Node 1', sub: 'Azure Local', tip: 'Azure Local Node 1 ↔ VMware ESX Host|Type-1 Hyper-V hypervisor with Failover Clustering HA and Live Migration on validated x86 OEM servers.|icons/azure-local.svg' },
+    { label: 'Node 2', sub: 'Azure Local', tip: 'Azure Local Node 2 ↔ VMware ESX Host|Type-1 Hyper-V hypervisor with Failover Clustering HA and Live Migration on validated x86 OEM servers.|icons/azure-local.svg' },
+    { label: 'Node 3', sub: 'Azure Local', tip: 'Azure Local Node 3 ↔ VMware ESX Host|Type-1 Hyper-V hypervisor with Failover Clustering HA and Live Migration on validated x86 OEM servers.|icons/azure-local.svg' },
+    { label: 'Node 4', sub: 'Azure Local · GPU', tip: 'Azure Local Node 4 (GPU) ↔ VMware ESX vGPU Host|Supports GPU partitioning and DDA passthrough for Foundry Local AI and AVD workloads.|icons/azure-local.svg' }
+  ];
+
+  const vcfNodes = [
+    { label: 'ESX 1', sub: 'VMware ESX', tip: 'VMware ESX 1 (formerly ESXi) ↔ Azure Local Node|Type-1 VMware ESX hypervisor (rebranded from ESXi in VCF 9) with vSphere HA, DRS, and vMotion.|icons/vcf-vsphere-vm.svg' },
+    { label: 'ESX 2', sub: 'VMware ESX', tip: 'VMware ESX 2 (formerly ESXi) ↔ Azure Local Node|Type-1 VMware ESX hypervisor (rebranded from ESXi in VCF 9) with vSphere HA, DRS, and vMotion.|icons/vcf-vsphere-vm.svg' },
+    { label: 'ESX 3', sub: 'VMware ESX', tip: 'VMware ESX 3 (formerly ESXi) ↔ Azure Local Node|Type-1 VMware ESX hypervisor (rebranded from ESXi in VCF 9) with vSphere HA, DRS, and vMotion.|icons/vcf-vsphere-vm.svg' },
+    { label: 'ESX 4', sub: 'ESX · vGPU', tip: 'VMware ESX 4 (vGPU) ↔ Azure Local GPU Node|Supports NVIDIA vGPU and DirectPath I/O for VMware Private AI and VDI workloads.|icons/vcf-vsphere-vm.svg' }
+  ];
+
+  vcfSideBySideStage.innerHTML = `
+    <!-- ==================== TIER 1: CONTROL PLANE SIDE-BY-SIDE (Matches #cloudBox) ==================== -->
+    <div class="vcf-sbs-layer-row vcf-cp-split-row ${vcfStep === 1 ? 'is-focused-layer' : ''}" data-vcf-layer="1">
+      <section class="vcf-cp-panel azure-cp-panel ${isDisconn ? 'is-disconn-cp' : ''}" aria-label="Azure Local Control Plane">
+        <div class="vcf-cp-top-header">
+          <div class="cloud-cp-badge ${isDisconn ? 'vcf-disconn-badge' : ''}">
+            <span class="cloud-cp-dot" aria-hidden="true"></span>
+            <span>${isDisconn ? 'On-Premises · 3-Node Mgmt' : 'Azure Public Cloud'}</span>
+          </div>
+          <div class="unified-cp-title-pill ${isDisconn ? 'vcf-disconn-pill' : ''}" data-tip="Azure Control Plane ↔ VCF Management Domain|Unified management and governance plane for inventory, RBAC, policy, monitoring, and lifecycle updates.|icons/portal.svg">
+            <img src="icons/azure-local.svg" alt="" class="vcf-cp-pill-icon" />
+            <div class="unified-cp-title-text">
+              <strong>${isDisconn ? 'Azure Local Control Plane' : 'Azure Control Plane'}</strong>
+              <small>${isDisconn ? 'Air-Gapped Management Appliance' : 'Unified Cloud Management'}</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="vcf-cp-orbs-grid">
+          ${azCpOrbs.map(o => `
+            <div class="icon-orb cp-service-orb" data-tip="${o.tip}">
+              <img src="${o.icon}" alt="" />
+              <span>${o.title}</span>
+              <small>${o.sub}</small>
+            </div>
+          `).join('')}
+        </div>
+      </section>
+
+      <div class="vcf-role-bridge" data-vcf-jump="1" title="Layer 1: Control Plane">
+        <div class="vcf-bridge-badge">
+          <span class="vcf-bridge-arrows">⇄</span>
+          <span class="vcf-bridge-label">Control<br>Plane</span>
+        </div>
+      </div>
+
+      <section class="vcf-cp-panel vmware-cp-panel" aria-label="VMware VCF Management Domain">
+        <div class="vcf-cp-top-header">
+          <div class="cloud-cp-badge vmware-cp-badge">
+            <span class="cloud-cp-dot vmware-cp-dot" aria-hidden="true"></span>
+            <span>On-Premises</span>
+          </div>
+          <div class="unified-cp-title-pill vmware-cp-pill" data-tip="VCF Management Domain ↔ Azure Control Plane|Dedicated on-premises management domain hosting VMware vCenter, VCF Operations, VCF Automation, NSX, and VCF Single Sign-On. Exact component deployment varies by design.|icons/vcf-vcenter.svg">
+            <span class="vcf-pill-monogram" aria-hidden="true">VCF</span>
+            <div class="unified-cp-title-text">
+              <strong>VCF Management Domain</strong>
+              <small>vCenter, VCF Ops &amp; Automation</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="vcf-cp-orbs-grid">
+          ${vcfCpOrbs.map(o => `
+            <div class="icon-orb cp-service-orb vmware-cp-orb" data-tip="${o.tip}">
+              <img src="${o.icon}" alt="" />
+              <span>${o.title}</span>
+              <small>${o.sub}</small>
+            </div>
+          `).join('')}
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== TIER 2: UNIFIED ON-PREMISES FRAME (Matches #sitesOuterFrame, #servicesRibbon & #datacenterBox) ==================== -->
+    <div class="sites-outer-frame vcf-premises-frame">
+      <div class="premises-frame-header">
+        <div class="premises-header-left">
+          <div class="premises-location-pill">
+            <span class="premises-dot"></span>
+            <span>ON-PREMISES · YOUR DATACENTER OR EDGE SITE</span>
+          </div>
+          <span class="premises-frame-sub">Workload services, physical cluster hosts &amp; shared storage aligned side-by-side</span>
+        </div>
+      </div>
+
+      <!-- ROW 2: WORKLOAD & PLATFORM SERVICES RIBBONS -->
+      <div class="vcf-sbs-layer-row ${vcfStep === 2 ? 'is-focused-layer' : ''}" data-vcf-layer="2">
+        <section class="services-ribbon vcf-services-card" aria-label="Azure Local Services">
+          <div class="ribbon-header-row">
+            <div class="ribbon-label">Azure Local · Workloads &amp; Services</div>
+          </div>
+          <div class="services-showcase-row vcf-services-grid">
+            ${azServices.map(o => `
+              <div class="service-tile" data-tip="${o.tip}">
+                <img src="${o.icon}" alt="" />
+                <div class="service-tile-text">
+                  <strong>${o.title}</strong>
+                  <small>${o.sub}</small>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+
+        <div class="vcf-role-bridge" data-vcf-jump="2" title="Layer 2: Services">
+          <div class="vcf-bridge-badge">
+            <span class="vcf-bridge-arrows">⇄</span>
+            <span class="vcf-bridge-label">Services</span>
+          </div>
+        </div>
+
+        <section class="services-ribbon vcf-services-card vmware-services-card" aria-label="VMware VCF Services">
+          <div class="ribbon-header-row">
+            <div class="ribbon-label vmware-ribbon-label">VMware VCF · Workloads &amp; Services</div>
+          </div>
+          <div class="services-showcase-row vcf-services-grid">
+            ${vcfServices.map(o => `
+              <div class="service-tile vmware-service-tile" data-tip="${o.tip}">
+                <img src="${o.icon}" alt="" />
+                <div class="service-tile-text">
+                  <strong>${o.title}</strong>
+                  <small>${o.sub}</small>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+      </div>
+
+      <!-- ROW 3: 4-NODE CLUSTER BUILDINGS (Matches Site 1 / Site B in 2nd Site DR) -->
+      <div class="vcf-sbs-layer-row ${vcfStep === 3 ? 'is-focused-layer' : ''}" data-vcf-layer="3">
+        <section class="datacenter-building vcf-dc-building" aria-label="Azure Local 4-Node Cluster">
+          <div class="dc-roof-header">
+            <div class="building-title">
+              <div class="building-icon">🏢</div>
+              <div>
+                <h2>Azure Local · 4-Node Cluster</h2>
+                <span>Hyper-V · Failover Clustering HA · Live Migration</span>
+              </div>
+            </div>
+
+            <div class="arc-gateway-badge arc-resource-bridge-pill" data-tip="Azure Arc Resource Bridge &amp; Custom Location ↔ vSphere Supervisor|On-cluster virtual appliance hosting the Custom Location and cluster extensions that execute VM and AKS operations locally.|icons/azure-arc.svg">
+              <img src="icons/azure-arc.svg" alt="" />
+              <div class="arc-rb-text">
+                <strong>Arc Resource Bridge</strong>
+                <small>Custom Location</small>
+              </div>
+            </div>
+          </div>
+
+          <div class="vcf-simple-cluster-body">
+            <div class="vcf-simple-nodes-grid">
+              ${azNodes.map(n => `
+                <div class="node-unit vcf-node-card vcf-simple-node" data-tip="${n.tip}">
+                  <div class="node-unit-header">
+                    <span class="node-id-label">${n.label}</span>
+                    <span class="vcf-node-dot" aria-hidden="true"></span>
+                  </div>
+                  <div class="vcf-simple-node-body">
+                    <span class="vcf-node-role">${n.sub}</span>
+                    <div class="vcf-nvme-mini" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="shared-storage-bar s2d-fabric-bar" data-tip="Storage Spaces Direct (S2D) &amp; External SAN ↔ VMware vSAN &amp; VMFS / vVols|Pool internal NVMe/SSD drives with S2D or attach external Fibre Channel / iSCSI SAN storage.|icons/san-array.svg">
+              <span>⇄ Shared S2D Pool (NVMe) or External FC / iSCSI SAN</span>
+            </div>
+          </div>
+        </section>
+
+        <div class="vcf-role-bridge" data-vcf-jump="3" title="Layer 3: Cluster & Storage">
+          <div class="vcf-bridge-badge">
+            <span class="vcf-bridge-arrows">⇄</span>
+            <span class="vcf-bridge-label">Cluster</span>
+          </div>
+        </div>
+
+        <section class="datacenter-building vcf-dc-building vmware-dc-building" aria-label="VMware VCF 4-Node Workload Domain">
+          <div class="dc-roof-header">
+            <div class="building-title">
+              <div class="building-icon vmware-bldg-icon">🏢</div>
+              <div>
+                <h2>VMware VCF · 4-Node Cluster</h2>
+                <span>VMware ESX · vSphere HA &amp; DRS · vMotion</span>
+              </div>
+            </div>
+
+            <div class="arc-gateway-badge arc-resource-bridge-pill vmware-rb-pill" data-tip="vSphere Supervisor ↔ Arc Resource Bridge (conceptual comparison)|Supervisor provides the Kubernetes platform and service APIs for VKS and other Supervisor Services when enabled on a vSphere cluster. It does not provide or coordinate vSphere HA/DRS; those are vSphere cluster capabilities.|icons/vcf-supervisor.svg">
+              <img src="icons/vcf-supervisor.svg" alt="" />
+              <div class="arc-rb-text">
+                <strong>vSphere Supervisor</strong>
+                <small>Kubernetes · when enabled</small>
+              </div>
+            </div>
+          </div>
+
+          <div class="vcf-simple-cluster-body">
+            <div class="vcf-simple-nodes-grid">
+              ${vcfNodes.map(n => `
+                <div class="node-unit vcf-node-card vcf-simple-node vmware-node-card" data-tip="${n.tip}">
+                  <div class="node-unit-header">
+                    <span class="node-id-label">${n.label}</span>
+                    <span class="vcf-node-dot" aria-hidden="true"></span>
+                  </div>
+                  <div class="vcf-simple-node-body">
+                    <span class="vcf-node-role">${n.sub}</span>
+                    <div class="vcf-nvme-mini vmware-nvme-mini" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="shared-storage-bar vmware-storage-bar" data-tip="VMware vSAN (ESA/OSA) &amp; VMFS / NFS / vVols ↔ S2D &amp; External SAN|Pool internal NVMe drives with VMware vSAN or attach external FC, iSCSI, or NFS storage.|icons/san-array.svg">
+              <span>⇄ Shared VMware vSAN Pool (NVMe) or External FC / iSCSI / NFS</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  `;
+
+  // Wire interactive [data-tip] cards, [data-vcf-jump] bridges, and layer-row click focus
+  vcfSideBySideStage.querySelectorAll('[data-tip]').forEach(el => {
+    el.addEventListener('click', e => {
+      e.stopPropagation();
+      const [title, desc, icon] = el.getAttribute('data-tip').split('|');
+      trackVisualizerEvent('component_inspected', {
+        componentTitle: (title || 'VCF Comparison Item').trim()
+      });
+      showToast(title, desc, icon || 'icons/azure-local.svg');
+    });
+  });
+
+  vcfSideBySideStage.querySelectorAll('[data-vcf-jump]').forEach(el => {
+    el.addEventListener('click', e => {
+      e.stopPropagation();
+      const step = Number(el.getAttribute('data-vcf-jump')) || 1;
+      setVmwareVcfStep(vcfStep === step ? 0 : step, true);
+    });
+  });
+  if (typeof scheduleMobileSync === 'function') scheduleMobileSync();
+}
+
+function initVmwareVcfScenario() {
+  vcfStep = 0;
+  syncVmwareVcfPresentation();
+}
+
+function setVmwareVcfStep(targetStep, announce = false) {
+  if (scenario !== 'vmware-vcf') return;
+  const parsed = Number(targetStep);
+  vcfStep = parsed >= 1 && parsed <= 3 ? parsed : 0;
+  const stepNames = {
+    1: 'Layer 1: Control Plane ↔ VCF Management Domain',
+    2: 'Layer 2: Workload & Platform Services',
+    3: 'Layer 3: Cluster & Storage ↔ VMware ESX & vSAN'
+  };
+  if (announce && stepNames[vcfStep]) {
+    trackScenarioStep(stepNames[vcfStep]);
+  }
+  syncVmwareVcfPresentation();
 }
 
 // ============================================================================
@@ -4864,45 +5270,7 @@ function spawnAmbientParticle() {
     }
   }
 
-  // 5. Private AI: Local-only data & answer particles between SQL-Srv-01, Private-AI-Chat, Storage, and Foundry-AI-01
-  if (scenario === 'sovereign-rag' && ragStep >= 2) {
-    const ragPill = primaryWorkloadsRow?.querySelector('[data-vm-name="Private-AI-Chat"]');
-    const sqlVm = primaryWorkloadsRow?.querySelector('[data-vm-name="SQL-Srv-01"]');
-    const foundryVm = primaryWorkloadsRow?.querySelector('[data-vm-name="Foundry-AI-01"]');
-    const stgEl = getActivePrimaryStorageEl();
-
-    if (ragPill && sqlVm && stgEl) {
-      const hopRoll = Math.random();
-      let fromEl = sqlVm;
-      let toEl = ragPill;
-      let pColor = isLight ? '#0284c7' : '#38bdf8';
-
-      if (hopRoll < 0.34) {
-        fromEl = stgEl;
-        toEl = ragPill;
-        pColor = isLight ? '#059669' : '#34d399';
-      } else if (ragStep >= 3 && foundryVm && hopRoll > 0.64) {
-        fromEl = Math.random() > 0.5 ? ragPill : foundryVm;
-        toEl = fromEl === ragPill ? foundryVm : ragPill;
-        pColor = isLight ? '#7c3aed' : '#a78bfa';
-      }
-
-      const p1 = relCenter(fromEl);
-      const p2 = relCenter(toEl);
-      particles.push({
-        sx: p1.x,
-        sy: p1.y,
-        tx: p2.x,
-        ty: p2.y,
-        t: 0,
-        speed: 0.015 + Math.random() * 0.006,
-        size: 2.8 + Math.random() * 1.0,
-        color: pColor
-      });
-    }
-  }
-
-  // 6. AI Camera Safety: Live camera video blocks from the 3 CCTV screens -> Camera-AI -> Local Storage
+  // 5. AI Camera Safety: Live camera video blocks from the 3 CCTV screens -> Camera-AI -> Local Storage
   if (scenario === 'edge-vision' && visionStep >= 2 && aiScenarioBanner) {
     const viPill = primaryWorkloadsRow?.querySelector('[data-vm-name="Camera-AI"]');
     const aksNode3 = primaryWorkloadsRow?.querySelector('[data-vm-name="AKS-Node-03"]');
@@ -5000,12 +5368,57 @@ function animateCanvas() {
   lastAnimPerf = nowPerf;
 
   const rect = visualStage.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) {
+    let hadFlight = false;
+    for (let i = commandBursts.length - 1; i >= 0; i--) {
+      const b = commandBursts[i];
+      hadFlight = true;
+      b.t += (b.speed || 0.012) * dtScale * 2.4;
+      if (b.t >= 1) {
+        const arriveCb = b.onArrive;
+        commandBursts.splice(i, 1);
+        if (arriveCb) arriveCb();
+        if (typeof scheduleMobileSync === 'function') scheduleMobileSync();
+      }
+    }
+    for (let i = lanceEffects.length - 1; i >= 0; i--) {
+      const ef = lanceEffects[i];
+      hadFlight = true;
+      const mobileDuration = Math.max(420, ef.duration * 0.45);
+      const raw = Math.max(0, (nowPerf - ef.start) / mobileDuration);
+      if (raw >= 0.78 && !ef.applied) {
+        ef.applied = true;
+        if (ef.onImpact) ef.onImpact();
+        if (typeof scheduleMobileSync === 'function') scheduleMobileSync();
+      }
+      if (
+        raw >= 1 ||
+        ef.runToken !== deploymentRunId ||
+        ef.launchMode !== mode ||
+        (ef.launchScenario && ef.launchScenario !== scenario)
+      ) {
+        if (!ef.applied && ef.onImpact) ef.onImpact();
+        lanceEffects.splice(i, 1);
+        if (typeof scheduleMobileSync === 'function') scheduleMobileSync();
+      }
+    }
+    const mobConduit = document.querySelector('#mobStage .mob-conduit');
+    if (mobConduit) mobConduit.classList.toggle('is-dispatching', hadFlight);
+    requestAnimationFrame(animateCanvas);
+    return;
+  }
+
   ctx.clearRect(0, 0, rect.width, rect.height);
   if (burstCtx !== ctx) {
     burstCtx.clearRect(0, 0, rect.width, rect.height);
   }
 
-  if (Math.random() < 0.12) spawnAmbientParticle();
+  if (scenario === 'vmware-vcf') {
+    requestAnimationFrame(animateCanvas);
+    return;
+  }
+
+  if (scenario !== 'sovereign-rag' && Math.random() < 0.12) spawnAmbientParticle();
 
   // Guide curves: Cloud -> Cluster Arc Resource Bridge (Connected) OR Local Mgmt Wing -> Workload Cluster (Disconnected)!
   if (mode === 'connected' && !cableCut) {
@@ -5563,6 +5976,9 @@ function showToast(title, desc, iconSrc) {
   infoToast.classList.add('visible');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => infoToast.classList.remove('visible'), 6000);
+  if (typeof notifyMobileGuardToast === 'function') {
+    notifyMobileGuardToast(title, desc, iconSrc);
+  }
 }
 
 document.querySelectorAll('[data-tip]').forEach(el => {
@@ -5622,3 +6038,1446 @@ setInterval(() => {
     updateContainerLoads(secondaryNodesRow);
   }
 }, 3500);
+
+// ============================================================================
+// DEDICATED ZERO-SCROLL MOBILE EXPERIENCE CONTROLLER (<= 768px)
+// Option 1: Single-Screen Live Mini-Stage + Bottom Interactive Story Deck
+// ============================================================================
+function isMobileViewportActive() {
+  return Boolean(mobileAppShell && window.innerWidth <= 768);
+}
+
+function mobEsc(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function scheduleMobileSync() {
+  if (!mobileAppShell || mobSyncRaf) return;
+  mobSyncRaf = requestAnimationFrame(() => {
+    mobSyncRaf = 0;
+    if (isMobileViewportActive()) {
+      renderMobileExperience();
+      if (mobOpenSheetType === 'node' && mobInspectedNodeIdx !== null) {
+        renderMobileNodeSheet(mobInspectedNodeIdx);
+      } else if (mobOpenSheetType === 'site') {
+        renderMobileSiteSheet(mobInspectedSiteNum);
+      }
+    }
+  });
+}
+
+function notifyMobileGuardToast(title, desc, iconSrc) {
+  if (!isMobileViewportActive()) return;
+  const guardPattern = /quorum|unavailable in|already in progress|no aks worker|no online host|connected mode required|cloud mode required/i;
+  if (!guardPattern.test(`${title || ''} ${desc || ''}`)) return;
+  openMobileInfoSheet(title || 'Notice', desc || '', iconSrc || 'icons/azure-arc.svg');
+}
+
+const MOB_SCENARIO_SHORT = {
+  'default': 'Overview',
+  'vmware-vcf': 'VMware',
+  'wan-outage': 'WAN Outage',
+  'node-failure': 'Node HA',
+  'asr': 'Cloud DR',
+  'hvreplica': '2nd Site DR',
+  'rack-aware': 'Rack-Aware',
+  'update-manager': 'Updates',
+  'policy': 'Azure Policy',
+  'confidential-computing': 'Conf. VM',
+  'sovereign-rag': 'Private AI',
+  'edge-vision': 'Camera AI'
+};
+
+const MOB_CLOUD_ORBS = [
+  { id: 'portal', label: 'Portal', icon: 'icons/portal.svg', tip: 'Azure Portal & ARM|Unified cloud inventory, RBAC, Bicep, and CLI management across single or multi-site clusters.|icons/portal.svg' },
+  { id: 'entra', label: 'Entra', icon: 'icons/entra.svg', tip: 'Microsoft Entra ID|Cloud identity, Conditional Access, and unified role-based access control.|icons/entra.svg' },
+  { id: 'monitor', label: 'Monitor', icon: 'icons/monitor.svg', tip: 'Azure Monitor|Centralized cluster health metrics, storage performance, logs, and alerts.|icons/monitor.svg' },
+  { id: 'defender', label: 'Defender', icon: 'icons/defender.svg', tip: 'Microsoft Defender for Cloud|Cloud security posture management and threat protection for hybrid servers.|icons/defender.svg' },
+  { id: 'policy', label: 'Policy', icon: 'icons/policy.svg', tip: 'Azure Policy|Audit and remediate Guest OS security baselines across public cloud and Azure Local.|icons/policy.svg' },
+  { id: 'updates', label: 'Updates', icon: 'icons/updates.svg', tip: 'Azure Update Manager|Orchestrate zero-downtime rolling OS, driver, agent, and OEM firmware updates.|icons/updates.svg' }
+];
+
+const MOB_LOCAL_MGMT_ORBS = [
+  { id: 'portal', label: 'Portal', icon: 'icons/portal.svg', tip: 'Local Azure Portal|On-premises browser portal hosted by the Disconnected Operations appliance on your 3-node management cluster.|icons/portal.svg' },
+  { id: 'arm', label: 'ARM/CLI', icon: 'icons/azure-arc.svg', tip: 'Local ARM & CLI|Manage local subscriptions, resource groups, Bicep templates, and Azure CLI with zero internet.|icons/azure-arc.svg' },
+  { id: 'policy', label: 'Policy', icon: 'icons/policy.svg', tip: 'Local Azure Policy|Enforce governance and compliance standards locally when deploying disconnected resources.|icons/policy.svg' },
+  { id: 'kv', label: 'Key Vault', icon: 'icons/key-vault.svg', tip: 'Local Key Vault|Store and access secrets locally inside your sovereign air-gapped boundary.|icons/key-vault.svg' },
+  { id: 'monitor', label: 'Monitor', icon: 'icons/monitor.svg', tip: 'Local Monitoring|Collect infrastructure metrics and on-demand diagnostic logs locally on-premises.|icons/monitor.svg' },
+  { id: 'adpki', label: 'AD/PKI', icon: 'icons/pki.svg', tip: 'Local Identity & PKI|Integrates customer AD DS (LDAPS), AD FS (OIDC), and enterprise DNS/PKI with local appliance STS & Graph.|icons/pki.svg' }
+];
+
+const MOB_PLATFORM_SERVICES = [
+  { id: 'vms', label: 'VMs', icon: 'icons/vm.svg', cloudOnly: false, tip: 'Azure Local Virtual Machines|Deploy Windows and Linux VMs locally on your cluster via Azure Portal, CLI, or Bicep.|icons/vm.svg' },
+  { id: 'aks', label: 'AKS', icon: 'icons/aks.svg', cloudOnly: false, tip: 'AKS enabled by Azure Arc|Run containerized Kubernetes workloads locally on validated on-premises hardware.|icons/aks.svg' },
+  { id: 'acr', label: 'Registry', icon: 'icons/acr.svg', cloudOnly: false, tip: 'Local Container Registry|Pull and serve private OCI container images locally inside your datacenter.|icons/acr.svg' },
+  { id: 'sql', label: 'SQL', icon: 'icons/sql-mi.svg', cloudOnly: false, tip: 'SQL on Azure Local|Run SQL Server instances with low-latency NVMe/SAN storage right next to your apps.|icons/sql-mi.svg' },
+  { id: 'ai', label: 'Local AI', icon: 'icons/ai.svg', cloudOnly: false, tip: 'Foundry Local & Edge AI|Run GPU-accelerated AI models, private RAG, and computer vision without data leaving your site.|icons/ai.svg' },
+  { id: 'avd', label: 'AVD', icon: 'icons/avd.svg', cloudOnly: true, tip: 'Azure Virtual Desktop|Host low-latency session desktops on-premises (requires Azure Cloud connectivity for brokering).|icons/avd.svg' }
+];
+
+function extractLiveNodesFromDom(nodesContainer, workloadsContainer) {
+  if (!nodesContainer) return [];
+  const nodeCols = Array.from(nodesContainer.querySelectorAll(':scope > .node-column'));
+  const wlSlots = workloadsContainer
+    ? Array.from(workloadsContainer.querySelectorAll(':scope > .workload-host-slot'))
+    : [];
+
+  return nodeCols.map((col, idx) => {
+    const slot = wlSlots[idx] || col;
+    const idLabel = col.querySelector('.node-id-label')?.textContent?.trim() || `Node ${idx + 1}`;
+    const pwrRaw = col.querySelector('.pwr-text')?.textContent?.trim() || 'ONLINE';
+    const isOffline = col.classList.contains('offline');
+    const isPatching = col.classList.contains('patching-node');
+    const isPatched = col.classList.contains('patched-node');
+    const cpuWidth = col.querySelector('.cpu-bar')?.style?.width || (isOffline ? '0%' : '44%');
+    const nvmeWidth = col.querySelector('.nvme-bar')?.style?.width || (isOffline ? '0%' : '38%');
+
+    const pills = Array.from(slot.querySelectorAll('.vm-pill')).map(pill => {
+      const name = pill.dataset.vmName || pill.querySelector('.vm-label-text')?.textContent?.trim() || 'Workload';
+      const kind = pill.dataset.workloadKind || 'vm';
+      const power = pill.dataset.vmPower || 'running';
+      const pods = Number(pill.dataset.podCount || 0);
+      const isEvacuated = pill.classList.contains('evacuated-vm');
+      const isProvisioning = pill.classList.contains('vm-provisioning');
+      const isCvm = pill.classList.contains('confidential-vm');
+      const isAiActive = pill.classList.contains('ai-workload-active');
+      const polChipEl = pill.querySelector('.pol-chip');
+      const polText = polChipEl ? polChipEl.textContent.trim() : '';
+      const polNonCompliant = polChipEl ? polChipEl.classList.contains('non-compliant') : false;
+      const iconSrc = pill.querySelector('img')?.getAttribute('src') || 'icons/vm.svg';
+      return {
+        pill,
+        name,
+        kind,
+        power,
+        pods,
+        isEvacuated,
+        isProvisioning,
+        isCvm,
+        isAiActive,
+        polText,
+        polNonCompliant,
+        iconSrc
+      };
+    });
+
+    const ghosts = Array.from(slot.querySelectorAll('.ghost-replica-pill')).map(g => g.textContent.trim());
+
+    return {
+      col,
+      idx,
+      idLabel,
+      pwrRaw,
+      isOffline,
+      isPatching,
+      isPatched,
+      cpuWidth,
+      nvmeWidth,
+      pills,
+      ghosts
+    };
+  });
+}
+
+function getMobileStoryState() {
+  const scenIdx = Math.max(0, SCENARIO_CATALOG.findIndex(s => s.id === scenario));
+  const meta = SCENARIO_CATALOG[scenIdx] || SCENARIO_CATALOG[0];
+  const isDisc = mode === 'disconnected';
+  const nextBtnOrig = scenarioQuickStrip?.querySelector('[data-c1-next-action]') || null;
+  const playAllOrig = scenarioQuickStrip?.querySelector('[data-c1-play-all]') || null;
+  const stepBtns = scenarioQuickStrip ? Array.from(scenarioQuickStrip.querySelectorAll('.c1-step-btn')) : [];
+
+  let headline = meta.title;
+  let bodyHtml = meta.desc;
+
+  if (scenario === 'default') {
+    if (isDisc) {
+      headline = 'Fully Air-Gapped Sovereign Datacenter';
+      bodyHtml = 'Zero internet needed — a <strong>3-node local management cluster</strong> + local <strong>AD/PKI</strong> runs Portal &amp; ARM inside your building.';
+    } else {
+      headline = 'Apps & Data On-Premises · Managed from Azure';
+      bodyHtml = 'Run <strong>VMs, AKS, SQL, and Local AI</strong> on 1–16 servers with S2D or SAN storage — unified through <strong>Azure Arc</strong>.';
+    }
+  } else if (scenario === 'vmware-vcf') {
+    const activeLayer = vcfStep || 1;
+    if (activeLayer === 1) {
+      headline = isDisc ? 'Layer 1: Local Mgmt Cluster ↔ VCF Mgmt Domain' : 'Layer 1: Azure Control Plane ↔ VCF Mgmt Domain';
+      bodyHtml = 'VCF Ops: fleet/lifecycle. NSX core; vDefend optional. Native Key Provider built in; external KMS optional.';
+    } else if (activeLayer === 2) {
+      headline = 'Layer 2: Platform Services Mapping';
+      bodyHtml = 'Omnissa third-party; Private AI/Live Rec. optional; VKS incl. (enable Supervisor); Harbor optional OSS.';
+    } else {
+      headline = 'Layer 3: Hyper-V + S2D/SAN ↔ VMware ESX + vSAN/SAN';
+      bodyHtml = 'Same validated x86 servers: <strong>Hyper-V HA + Live Migration</strong> alongside <strong>VMware ESX + vSphere HA/DRS/vMotion</strong>.';
+    }
+  } else if (scenario === 'wan-outage') {
+    if (cableCut) {
+      headline = 'WAN Severed — Workloads Still Running!';
+      bodyHtml = 'Public cloud link is down, yet all local <strong>VMs, AKS pods &amp; SQL</strong> keep running uninterrupted for up to <strong>30 days</strong>.';
+    } else {
+      headline = '30-Day Autonomous Offline Survival';
+      bodyHtml = 'What happens if the internet goes down? Tap below to sever the Azure link and watch on-prem apps stay <strong>100% online</strong>.';
+    }
+  } else if (scenario === 'node-failure') {
+    const offlineCount = primaryNodesRow ? primaryNodesRow.querySelectorAll('.node-column.offline').length : 0;
+    if (offlineCount === 0) {
+      headline = 'Hardware Failover · Auto VM Restart';
+      bodyHtml = 'Tap <strong>any server node above</strong> (or the button below) to simulate a sudden power/hardware crash.';
+    } else if (offlineCount === 1) {
+      headline = '1 Server Down — VMs Auto-Restarted!';
+      bodyHtml = 'Shared <strong>S2D / SAN storage</strong> kept every disk intact and restarted affected VMs &amp; AKS pods on healthy nodes.';
+    } else {
+      headline = '2 of 4 Servers Down — Cluster Still Online!';
+      bodyHtml = 'Even with 2 servers offline, quorum + mirrored storage keep every production workload alive on the remaining 2 nodes.';
+    }
+  } else if (scenario === 'asr') {
+    if (site1Offline) {
+      headline = 'Site 1 Offline — VMs Live in Azure Cloud!';
+      bodyHtml = '<strong>Azure Site Recovery</strong> booted your 4 replicated VMs inside Azure (top card). Tap below to fail back when Site 1 returns.';
+    } else {
+      headline = 'Cloud Disaster Recovery (Azure Site Recovery)';
+      bodyHtml = 'Local VMs replicate continuously (<strong>30s RPO</strong>) into an Azure Recovery Vault — no 2nd physical datacenter required.';
+    }
+  } else if (scenario === 'hvreplica') {
+    const methodLbl = isTwoSiteAsrActive() ? 'ASR (SAN Preview)' : 'Hyper-V Replica';
+    if (site1Offline) {
+      headline = `Site 1 Down — Live on Site B (${methodLbl})!`;
+      bodyHtml = `Site 1 workloads are now running live on <strong>Site B (${hvSite2Nodes}N)</strong>. Tap below to fail back when Site 1 recovers.`;
+    } else if (hvReplicationOn) {
+      headline = `Replicating Site 1 → Site B (${methodLbl})`;
+      bodyHtml = `Async replication active across sites. Now trigger a <strong>Site 1 outage</strong> to watch workloads boot on Site B.`;
+    } else {
+      headline = 'Site-to-Site DR Across Two Clusters';
+      bodyHtml = 'Protect VMs to a secondary <strong>1–4 node</strong> cluster with <strong>Hyper-V Replica</strong> (S2D/SAN) or <strong>ASR Preview</strong> (SAN-to-SAN).';
+    }
+  } else if (scenario === 'rack-aware') {
+    const lat = site1StorageMode === 'san' ? '<5ms SAN' : '<1ms S2D RDMA';
+    if (site1Offline) {
+      headline = 'Zone 1 Down — Zero Data Loss Restart!';
+      bodyHtml = `Synchronous <strong>${lat}</strong> storage restarted every Zone 1 VM &amp; AKS pod in <strong>Zone 2</strong> with <strong>RPO = 0</strong>.`;
+    } else {
+      headline = `Stretched Rack-Aware Cluster (${rackNodesPerZone}+${rackNodesPerZone})`;
+      bodyHtml = `One single cluster spans <strong>Zone 1 &amp; Zone 2</strong> over synchronous <strong>${lat}</strong> storage for zero data loss.`;
+    }
+  } else if (scenario === 'update-manager') {
+    const patched = primaryNodesRow ? primaryNodesRow.querySelectorAll('.node-column.patched-node').length : 0;
+    const patching = primaryNodesRow ? primaryNodesRow.querySelector('.node-column.patching-node .node-id-label')?.textContent : '';
+    if (patching) {
+      headline = `Live-Migrating & Patching ${patching}…`;
+      bodyHtml = `VMs evacuated live to peer hosts with <strong>zero downtime</strong> while OS, Arc agents &amp; OEM firmware update.`;
+    } else if (patched >= 4) {
+      headline = 'All 4 Servers Updated · Zero Downtime!';
+      bodyHtml = 'Full-stack OS + OEM firmware update rolled across all 4 nodes via <strong>Cluster-Aware Updating</strong> without dropping a VM.';
+    } else if (patched > 0) {
+      headline = `Patched ${patched}/4 Servers · 0 VM Downtime`;
+      bodyHtml = 'Package downloaded once to shared storage; each server drains VMs live before patching and rebooting.';
+    } else {
+      headline = 'Zero-Downtime Rolling Cluster Updates';
+      bodyHtml = 'Orchestrate OS, drivers &amp; OEM SBE firmware from <strong>Azure Update Manager</strong> with automatic live VM migration.';
+    }
+  } else if (scenario === 'policy') {
+    if (policyStep === 'audited') {
+      headline = 'Drift Detected Inside 2 Guest VMs!';
+      bodyHtml = '<strong>Machine Configuration</strong> flagged missing TLS 1.2 &amp; firewall rules on SQL-Srv-01 and Web-VM-02.';
+    } else if (policyStep === 'remediated') {
+      headline = 'Guest OS Baselines Auto-Remediated!';
+      bodyHtml = 'Azure Policy enforced <strong>TLS 1.2 + Host Firewall</strong> inside both VMs — matching your public cloud fleet.';
+    } else if (policyStep === 'tested') {
+      headline = 'Day-0 Guardrail Verified on New VM!';
+      bodyHtml = 'Newly deployed <strong>New-App-VM</strong> automatically inherited the required Guest OS security baseline at birth.';
+    } else {
+      headline = 'One Policy Engine Across Cloud & On-Prem';
+      bodyHtml = 'Audit and auto-harden inside-VM Guest OS settings (<strong>TLS 1.2 &amp; Firewall</strong>) identically in Azure and on-prem.';
+    }
+  } else if (scenario === 'confidential-computing') {
+    if (confidentialStep === 1) {
+      headline = 'Step 1/4: Confidential VM Booted (SEV-SNP)';
+      bodyHtml = 'VM memory is hardware-encrypted on Node 1, but sensitive data stays <strong>sealed</strong> until hardware health is proven.';
+    } else if (confidentialStep === 2) {
+      headline = 'Step 2/4: Hardware Evidence Verified!';
+      bodyHtml = '<strong>Microsoft Azure Attestation</strong> validated the AMD SEV-SNP Measurement &amp; Secure Boot quote.';
+    } else if (confidentialStep === 3) {
+      headline = 'Step 3/4: Key Released · Data Unsealed!';
+      bodyHtml = '<strong>Azure Key Vault</strong> verified the attestation token and released the wrapping key into the encrypted enclave.';
+    } else if (confidentialStep >= 4) {
+      headline = 'Step 4/4: Untrusted Claim Denied!';
+      bodyHtml = 'When boot posture failed policy, <strong>Key Vault blocked key release</strong> — protecting secrets even from host admins.';
+    } else {
+      headline = 'Confidential VM · Verify Before Trust';
+      bodyHtml = 'Protect sensitive workloads in use with <strong>AMD SEV-SNP</strong> memory encryption and attestation-gated Key Vault keys.';
+    }
+  } else if (scenario === 'sovereign-rag') {
+    if (ragStep === 1) {
+      headline = 'Step 1/3: Employee Prompt Stays Local';
+      bodyHtml = 'Question stays inside your LAN — <strong>zero prompt tokens</strong> leave your building.';
+    } else if (ragStep === 2) {
+      headline = 'Step 2/3: Local SQL + GPU RAG Search';
+      bodyHtml = '<strong>Foundry Local AI</strong> retrieves private records from local <strong>SQL-Srv-01</strong> over sub-millisecond NVMe.';
+    } else if (ragStep >= 3) {
+      headline = 'Step 3/3: Grounded Answer · 0 Cloud Egress';
+      bodyHtml = 'Fast private answer delivered on-site while proprietary company data never touched the public internet.';
+    } else {
+      headline = 'Private AI on Your Data · 0 Sent to Cloud';
+      bodyHtml = 'Run <strong>Foundry Local AI</strong> right next to on-prem SQL &amp; files — works connected or fully air-gapped.';
+    }
+  } else if (scenario === 'edge-vision') {
+    if (visionStep === 1) {
+      headline = 'Step 1/3: High-Bitrate RTSP Feeds Stay Local';
+      bodyHtml = '3 live HD camera streams process locally on your cluster without saturating WAN bandwidth.';
+    } else if (visionStep === 2) {
+      headline = 'Step 2/3: GPU Vision Detects Zone Hazard!';
+      bodyHtml = 'On-prem GPU inference spots a worker entering <strong>Cam 2 Restricted Zone</strong> in milliseconds.';
+    } else if (visionStep >= 3) {
+      headline = 'Step 3/3: Tiny Alert Sent to Azure Monitor!';
+      bodyHtml = 'Heavy video stays on-site while a tiny <strong>2 KB JSON alert</strong> triggers central safety operations in Azure.';
+    } else {
+      headline = 'AI Camera Safety · Local Video, Cloud Alerts';
+      bodyHtml = 'Analyze live facility cameras on local GPUs — keep raw video on-site and send only lightweight alerts to Azure.';
+    }
+  }
+
+  return {
+    scenIdx,
+    totalScen: SCENARIO_CATALOG.length,
+    meta,
+    headline,
+    bodyHtml,
+    nextBtnOrig,
+    playAllOrig,
+    stepBtns
+  };
+}
+
+function getMobileOrbHighlight(orbId) {
+  if (scenario === 'update-manager' && orbId === 'updates') return 'is-highlighted';
+  if (scenario === 'policy' && orbId === 'policy') return 'is-highlighted';
+  if (scenario === 'confidential-computing' && (orbId === 'defender' || orbId === 'portal')) return 'is-highlighted';
+  if (scenario === 'edge-vision' && visionStep >= 3 && orbId === 'monitor') return 'is-alerting';
+  return '';
+}
+
+function getMobileConduitState() {
+  const isDisc = mode === 'disconnected';
+  if (isDisc) {
+    return {
+      lineCls: 'flow-local-mgmt',
+      text: '⚡ Local Control Plane · Internal LAN',
+      tip: 'Local Control Plane Fabric|Your dedicated 3-Node Management Cluster manages the Workload Cluster locally over your internal datacenter LAN — zero internet required.|icons/azure-local.svg'
+    };
+  }
+  if (cableCut) {
+    return {
+      lineCls: 'flow-severed',
+      text: '✂️ WAN Severed · 30-Day Local Survival',
+      tip: 'Autonomous Offline Survival|When internet connectivity drops, Azure Local keeps running existing VMs, AKS pods, and local storage operations autonomously for up to 30 days.|icons/azure-arc.svg'
+    };
+  }
+  if (scenario === 'asr') {
+    return {
+      lineCls: 'flow-up',
+      text: site1Offline ? '☁️ Active in Azure Recovery Vault' : '↑ ASR Continuous Replication (30s RPO)',
+      tip: 'Azure Site Recovery Replication|Replicates local VM disk changes over HTTPS to Azure Storage and orchestrates 1-click cloud failover and failback.|icons/asr.svg'
+    };
+  }
+  if (scenario === 'sovereign-rag') {
+    return {
+      lineCls: '',
+      text: '🔒 Prompts & SQL Data Stay 100% On-Site',
+      tip: 'Zero Data Egress|Azure Arc manages cluster health, while prompts, embeddings, and SQL records stay strictly inside your local datacenter.|icons/foundry-rag.svg'
+    };
+  }
+  if (scenario === 'edge-vision' && visionStep >= 3) {
+    return {
+      lineCls: 'flow-up',
+      text: '↑ 2 KB Safety Alert → Azure Monitor',
+      tip: 'Edge Filtering|Raw RTSP camera video stays inside your building; only lightweight JSON safety alerts travel up to Azure Monitor.|icons/monitor.svg'
+    };
+  }
+  if (scenario === 'update-manager' && aumUpdateDownloaded) {
+    return {
+      lineCls: '',
+      text: '⬇ AzLoc v2610 + OEM Firmware Package',
+      tip: 'Azure Update Manager|Downloads the full-stack update package once to shared cluster storage and orchestrates node-by-node live migration.|icons/updates.svg'
+    };
+  }
+  if (scenario === 'confidential-computing' && confidentialStep >= 2) {
+    return {
+      lineCls: confidentialStep === 4 ? 'flow-severed' : 'flow-up',
+      text: confidentialStep === 4
+        ? '🚫 Key Release Blocked (Policy Mismatch)'
+        : (confidentialStep === 3 ? '🔑 Key Released via Attested Channel' : '↑ SEV-SNP Hardware Quote → Attested'),
+      tip: 'Attestation & Secure Key Release|Hardware evidence is verified by Microsoft Azure Attestation before Azure Key Vault releases keys into Confidential VM memory.|icons/key-vault.svg'
+    };
+  }
+  return {
+    lineCls: '',
+    text: '⚡ Azure Arc Resource Bridge · Outbound 443',
+    tip: 'Azure Arc Resource Bridge|Lightweight appliance running on your cluster that connects on-premises compute & storage to Azure Portal, CLI, Policy, and Update Manager over outbound HTTPS 443.|icons/azure-arc.svg'
+  };
+}
+
+function buildMobileMgmtNodesHtml() {
+  return `
+    <div class="mob-mgmt-nodes-row" aria-label="3-Node Management Cluster">
+      ${[1, 2, 3].map(i => `
+        <div class="mob-mgmt-node">
+          <span class="mob-mgmt-node-ico"><img src="icons/azure-local.svg" alt="" /></span>
+          <span class="mob-mgmt-node-meta">
+            <strong>Node ${i}</strong>
+            <small>Mgmt HA</small>
+          </span>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function buildMobileCloudCardHtml(compact = false) {
+  const isDisc = mode === 'disconnected';
+  const isSevered = !isDisc && cableCut;
+
+  if (isDisc) {
+    const localOrbsHtml = compact ? '' : `
+      <div class="mob-cp-orbs is-local-mgmt">
+        ${MOB_LOCAL_MGMT_ORBS.map(o => `
+          <button type="button" class="mob-cp-orb ${getMobileOrbHighlight(o.id)}" data-mob-info="${mobEsc(o.tip)}">
+            <img src="${o.icon}" alt="" />
+            <span>${o.label}</span>
+          </button>
+        `).join('')}
+      </div>
+    `;
+    return `
+      <div class="mob-airgap-seal" data-mob-info="Azure Public Cloud (Air-Gapped)|Public cloud endpoints are completely disconnected. Zero outbound or inbound internet traffic.|icons/azure-arc.svg">
+        <span class="mob-airgap-seal-left">
+          <span class="mob-live-dot muted"></span>
+          <span>☁️ Azure Public Cloud</span>
+        </span>
+        <span class="mob-airgap-seal-pill">🛡️ Air-Gap · 0 Internet</span>
+      </div>
+      <div class="mob-mgmt-card" role="button" tabindex="0" data-mob-mgmt-sheet="true" aria-label="Inspect 3-Node Management Cluster">
+        <div class="mob-tier-head">
+          <div class="mob-tier-title">
+            <span class="mob-live-dot amber"></span>
+            <span>🛡️ Management Cluster</span>
+          </div>
+          <span class="mob-tier-pill amber">${compact ? 'Portal · ARM · AD/PKI ›' : 'Local Control Plane ›'}</span>
+        </div>
+        ${localOrbsHtml}
+        ${buildMobileMgmtNodesHtml()}
+      </div>
+    `;
+  }
+
+  let cloudBayHtml = '';
+  if (scenario === 'asr') {
+    const cloudVms = asrCloudVmSlot
+      ? Array.from(asrCloudVmSlot.querySelectorAll('.vm-pill')).map(p => p.dataset.vmName || p.textContent.trim())
+      : [];
+    const countText = site1Offline
+      ? `● ${cloudVms.length || 4} VMs Live in Azure!`
+      : '4 Replicas Ready';
+    cloudBayHtml = `
+      <div class="mob-cloud-bay ${site1Offline ? 'is-live-asr' : ''}" data-mob-info="Azure Site Recovery Vault|Holds continuously replicated VM disks in Azure Storage and boots them as Azure VMs during a Site 1 outage.|icons/asr.svg">
+        <span>🛡️ Recovery Vault</span>
+        <span class="mob-tier-pill ${site1Offline ? 'emerald' : 'purple'}">${mobEsc(countText)}</span>
+      </div>
+    `;
+  } else if (scenario === 'policy') {
+    const polStatus = policyStep === 'idle' ? 'Unified Scope' : '✓ Cloud VMs Compliant';
+    cloudBayHtml = `
+      <div class="mob-cloud-bay" data-mob-info="Cloud Fleet Compliance|The exact same Azure Policy definition audits both Azure Public Cloud VMs and on-premises Azure Local VMs side-by-side.|icons/policy.svg">
+        <span>📋 Public Cloud Fleet</span>
+        <span class="mob-tier-pill ${policyStep === 'idle' ? 'purple' : 'emerald'}">${polStatus}</span>
+      </div>
+    `;
+  } else if (scenario === 'confidential-computing') {
+    const badge = confidentialStep === 0
+      ? 'Awaiting Quote'
+      : (confidentialStep === 1
+        ? '🔒 Keys Sealed'
+        : (confidentialStep === 2
+          ? '✓ MAA Attested'
+          : (confidentialStep === 3 ? '🔑 Key Released' : '🚫 Claim Denied')));
+    const pillTone = confidentialStep === 3 ? 'emerald' : (confidentialStep === 4 ? 'rose' : 'purple');
+    cloudBayHtml = `
+      <div class="mob-cloud-bay ${confidentialStep === 3 ? 'is-live-asr' : ''}" data-mob-info="Attestation & Key Vault|Microsoft Azure Attestation validates the AMD SEV-SNP hardware report before Azure Key Vault releases encryption keys.|icons/key-vault.svg">
+        <span>🔐 Attestation + Key Vault</span>
+        <span class="mob-tier-pill ${pillTone}">${badge}</span>
+      </div>
+    `;
+  }
+
+  if (compact) {
+    return `
+      <div class="mob-cloud-card ${isSevered ? 'is-wan-cut' : ''}" data-mob-info="Azure Cloud Control Plane|Provides single-pane inventory, RBAC, monitoring, updates, and optional ASR orchestration across all sites.|icons/azure-arc.svg">
+        <div class="mob-tier-head">
+          <div class="mob-tier-title">
+            <span class="mob-live-dot ${isSevered ? 'rose' : ''}"></span>
+            <span>☁️ Azure Control Plane</span>
+          </div>
+          <span class="mob-tier-pill">Portal · Monitor · Policy · Updates</span>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="mob-cloud-card ${isSevered ? 'is-wan-cut' : ''}">
+      <div class="mob-tier-head">
+        <div class="mob-tier-title">
+          <span class="mob-live-dot ${isSevered ? 'rose' : ''}"></span>
+          <span>☁️ Azure Control Plane</span>
+        </div>
+        <span class="mob-tier-pill ${isSevered ? 'rose' : ''}">${isSevered ? 'WAN Cut' : 'Cloud Hosted'}</span>
+      </div>
+      <div class="mob-cp-orbs">
+        ${MOB_CLOUD_ORBS.map(o => `
+          <button type="button" class="mob-cp-orb ${getMobileOrbHighlight(o.id)}" data-mob-info="${mobEsc(o.tip)}">
+            <img src="${o.icon}" alt="" />
+            <span>${o.label}</span>
+          </button>
+        `).join('')}
+      </div>
+      ${cloudBayHtml}
+    </div>
+  `;
+}
+
+function renderMobileTopBar() {
+  if (!mobTopBar) return;
+  const isDisc = mode === 'disconnected';
+  const shortScen = MOB_SCENARIO_SHORT[scenario] || 'Scenario';
+  const scenIdx = Math.max(0, SCENARIO_CATALOG.findIndex(s => s.id === scenario));
+
+  mobTopBar.innerHTML = `
+    <button type="button" class="mob-brand" id="mobBrandHomeBtn" aria-label="Reset to Single-Site Overview">
+      <span class="mob-brand-logo"><img src="icons/azure-local.svg" alt="" /></span>
+      <span class="mob-brand-title">Azure Local</span>
+    </button>
+    <div class="mob-top-controls">
+      <div class="mob-mode-seg" role="group" aria-label="Connectivity mode">
+        <button type="button" class="mob-mode-btn ${!isDisc ? 'active is-cloud' : ''}" data-mob-mode="connected">☁️ Cloud</button>
+        <button type="button" class="mob-mode-btn ${isDisc ? 'active is-airgap' : ''}" data-mob-mode="disconnected">🛡️ Air-Gap</button>
+      </div>
+      <button type="button" class="mob-scn-btn ${scenario !== 'default' ? 'has-active' : ''}" id="mobOpenScenariosBtn" aria-label="Choose scenario">
+        <span>${mobEsc(shortScen)}</span>
+        <span aria-hidden="true">▾</span>
+      </button>
+    </div>
+  `;
+
+  mobTopBar.querySelector('#mobBrandHomeBtn')?.addEventListener('click', () => {
+    if (scenario !== 'default') selectScenario('default');
+  });
+  mobTopBar.querySelectorAll('[data-mob-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const next = btn.getAttribute('data-mob-mode');
+      if (next) setMode(next, 'user');
+    });
+  });
+  mobTopBar.querySelector('#mobOpenScenariosBtn')?.addEventListener('click', () => {
+    openMobileScenariosSheet();
+  });
+}
+
+function renderMobileSingleSiteStage() {
+  const isDisc = mode === 'disconnected';
+  const conduit = getMobileConduitState();
+  const nodes = extractLiveNodesFromDom(primaryNodesRow, primaryWorkloadsRow);
+
+  let subBannerHtml = '';
+  if (scenario === 'sovereign-rag') {
+    subBannerHtml = `
+      <div class="mob-ai-strip">
+        <div class="mob-ai-card ${ragStep >= 1 ? 'is-active' : ''}"><strong>💬 1. Prompt</strong><small>Stays on LAN</small></div>
+        <div class="mob-ai-card ${ragStep >= 2 ? 'is-active' : ''}"><strong>🧠 2. Local RAG</strong><small>GPU + SQL NVMe</small></div>
+        <div class="mob-ai-card ${ragStep >= 3 ? 'is-active' : ''}"><strong>🔒 3. Answer</strong><small>0 Cloud Egress</small></div>
+      </div>
+    `;
+  } else if (scenario === 'edge-vision') {
+    const hazard = visionStep >= 2;
+    subBannerHtml = `
+      <div class="mob-ai-strip">
+        <div class="mob-ai-card ${visionStep >= 1 ? 'is-active' : ''}"><strong>📹 Cam 1</strong><small>Clear · Local</small></div>
+        <div class="mob-ai-card ${hazard ? 'is-alert' : (visionStep >= 1 ? 'is-active' : '')}"><strong>${hazard ? '🚨 Cam 2' : '📹 Cam 2'}</strong><small>${hazard ? 'Zone Hazard!' : 'Monitoring'}</small></div>
+        <div class="mob-ai-card ${visionStep >= 1 ? 'is-active' : ''}"><strong>📹 Cam 3</strong><small>Clear · Local</small></div>
+      </div>
+    `;
+  } else {
+    subBannerHtml = `
+      <div class="mob-services-strip">
+        ${MOB_PLATFORM_SERVICES.map(svc => {
+          const dimmed = isDisc && svc.cloudOnly;
+          return `
+            <button type="button" class="mob-svc-chip ${dimmed ? 'is-dimmed' : ''}" data-mob-info="${mobEsc(svc.tip)}">
+              <img src="${svc.icon}" alt="" />
+              <span>${svc.label}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  const nodesHtml = nodes.map(n => {
+    const statusCls = n.isOffline
+      ? 'is-offline'
+      : (n.isPatching ? 'is-updating' : (n.isPatched ? 'is-patched' : ''));
+    const hasHotAi = n.pills.some(p => p.isAiActive || p.isCvm);
+    const badgeText = n.isOffline
+      ? '⚡ FAILED'
+      : (n.isPatching ? '⚙️ PATCHING' : (n.isPatched ? '✓ v2610' : `CPU ${n.cpuWidth}`));
+
+    const maxVisiblePills = 2;
+    const shownPills = n.pills.slice(0, maxVisiblePills);
+    const extraCount = Math.max(0, n.pills.length - maxVisiblePills);
+
+    const offlineMsg = site1Offline
+      ? (scenario === 'asr' ? 'Offline · Live in Azure' : 'Site Offline')
+      : 'Evacuated via HA';
+    const pillsHtml = n.isOffline
+      ? `<div class="mob-node-empty">${offlineMsg}</div>`
+      : (shownPills.length
+          ? shownPills.map(p => {
+              let tagHtml = '';
+              if (p.power === 'stopped') {
+                tagHtml = `<span class="mob-wl-tag warn">OFF</span>`;
+              } else if (p.polText) {
+                tagHtml = `<span class="mob-wl-tag ${p.polNonCompliant ? 'warn' : 'ok'}">${p.polNonCompliant ? '⚠ Drift' : '✓ TLS'}</span>`;
+              } else if (p.pods > 0) {
+                tagHtml = `<span class="mob-wl-tag">${p.pods}p</span>`;
+              } else if (p.isEvacuated) {
+                tagHtml = `<span class="mob-wl-tag ok">↻ HA</span>`;
+              } else if (p.isCvm) {
+                tagHtml = `<span class="mob-wl-tag ${confidentialStep === 4 ? 'warn' : (confidentialStep === 3 ? 'ok' : '')}">${confidentialStep === 3 ? '🔑' : '🔒'}</span>`;
+              }
+              return `
+                <div class="mob-wl-pill ${p.power === 'stopped' ? 'is-stopped' : ''}">
+                  <img src="${p.iconSrc}" alt="" />
+                  <span class="mob-wl-name">${mobEsc(p.name)}</span>
+                  ${tagHtml}
+                </div>
+              `;
+            }).join('') + (extraCount > 0 ? `<div class="mob-wl-pill"><span class="mob-wl-name">+${extraCount} more on host</span><span class="mob-wl-tag">Tap</span></div>` : '')
+          : `<div class="mob-node-empty">${n.isPatching ? 'Live-migrated off…' : 'Healthy · Ready'}</div>`);
+
+    return `
+      <button type="button" class="mob-node-card ${statusCls} ${hasHotAi ? 'is-gpu-hot' : ''}" data-mob-node-idx="${n.idx}">
+        <div class="mob-node-head">
+          <span class="mob-node-name">${mobEsc(n.idLabel)}</span>
+          <span class="mob-node-state">${mobEsc(badgeText)}</span>
+        </div>
+        <div class="mob-node-workloads">${pillsHtml}</div>
+        <div class="mob-node-meter"><i style="width:${n.isOffline ? '0%' : n.cpuWidth}"></i></div>
+      </button>
+    `;
+  }).join('');
+
+  const storageText = site1StorageMode === 'san'
+    ? '🗄️ External FC / iSCSI SAN · Tap any node to inspect'
+    : (site1StorageMode === 'both'
+      ? '⇄ Shared S2D NVMe + External SAN · Tap node'
+      : (scenario === 'node-failure'
+        ? '⇄ Shared S2D NVMe Pool · Tap any node to fail/restore'
+        : '⇄ Shared S2D NVMe Pool · Tap any node to inspect'));
+
+  return `
+    ${buildMobileCloudCardHtml(false)}
+    <div class="mob-conduit ${conduit.lineCls}" data-mob-info="${mobEsc(conduit.tip)}">
+      <span class="mob-conduit-line" aria-hidden="true"></span>
+      <span class="mob-conduit-pill">${mobEsc(conduit.text)}</span>
+    </div>
+    <div class="mob-prem-card ${site1Offline ? 'is-outage' : ''}">
+      <div class="mob-tier-head">
+        <div class="mob-tier-title">
+          <span class="mob-live-dot ${site1Offline ? 'rose' : 'emerald'}"></span>
+          <span>🏢 ${site1Offline ? 'Site 1 · OFFLINE' : (isDisc ? 'Workload Cluster' : 'Your Datacenter')}</span>
+        </div>
+        <div class="mob-prem-head-right">
+          <div class="mob-stg-seg" role="group" aria-label="Cluster storage">
+            ${['s2d', 'san', 'both'].map(m => `
+              <button type="button" class="mob-stg-btn ${site1StorageMode === m ? 'active' : ''}" data-mob-stg="${m}">
+                ${m === 's2d' ? 'S2D' : (m === 'san' ? 'SAN' : 'Both')}
+              </button>
+            `).join('')}
+          </div>
+          <button type="button" class="mob-add-vm-btn" id="mobDeployBtn">+ VM</button>
+        </div>
+      </div>
+      ${subBannerHtml}
+      <div class="mob-nodes-grid">
+        ${nodesHtml}
+      </div>
+      <div class="mob-storage-bar" role="button" tabindex="0" data-mob-info="Shared Cluster Storage|Azure Local supports hyperconverged internal NVMe/SSD drives via Storage Spaces Direct (S2D), external Fibre Channel / iSCSI SAN arrays, or both simultaneously.|icons/san-array.svg">
+        ${storageText}
+      </div>
+    </div>
+  `;
+}
+
+function renderMobileTwoSiteStage() {
+  const isRack = scenario === 'rack-aware';
+  const conduit = getMobileConduitState();
+  const s1Nodes = extractLiveNodesFromDom(primaryNodesRow, primaryWorkloadsRow);
+  const s2Nodes = extractLiveNodesFromDom(secondaryNodesRow, secondaryWorkloadsRow);
+
+  const renderRackSummary = (siteNum, title, subtitle, nodes, isDown, isDrLive) => {
+    const nodeRowsHtml = nodes.map(n => {
+      let wlSummary = 'Standby';
+      let wlCls = '';
+      if (isDown || n.isOffline) {
+        wlSummary = 'Offline';
+        wlCls = 'ghost';
+      } else if (n.pills.length) {
+        wlSummary = n.pills.length === 1
+          ? n.pills[0].name
+          : `${n.pills[0].name} +${n.pills.length - 1}`;
+        wlCls = isDrLive ? 'live' : '';
+      } else if (n.ghosts.length) {
+        wlSummary = `◌ ${n.ghosts.length} Replica${n.ghosts.length > 1 ? 's' : ''}`;
+        wlCls = 'ghost';
+      }
+      const cpuBadge = (isDown || n.isOffline) ? 'DOWN' : n.cpuWidth;
+      return `
+        <div class="mob-mini-node">
+          <div class="mob-mini-node-top">
+            <span class="mob-mini-node-id">${mobEsc(n.idLabel)}</span>
+            <span class="mob-mini-node-cpu">${mobEsc(cpuBadge)}</span>
+          </div>
+          <span class="mob-mini-node-wls ${wlCls}">${mobEsc(wlSummary)}</span>
+        </div>
+      `;
+    }).join('');
+
+    const stgLabel = (siteNum === 1 ? site1StorageMode : site2StorageMode).toUpperCase();
+    const pillTone = isDown ? 'rose' : (isDrLive ? 'emerald' : '');
+    return `
+      <div class="mob-site-rack ${isDown ? 'is-down' : ''} ${isDrLive ? 'is-live-dr' : ''}" role="button" tabindex="0" data-mob-site="${siteNum}">
+        <div class="mob-rack-head">
+          <div class="mob-rack-head-top">
+            <span class="mob-rack-title">${mobEsc(title)}</span>
+            <span class="mob-tier-pill ${pillTone}">${stgLabel}</span>
+          </div>
+          <span class="mob-rack-sub">${mobEsc(subtitle)}</span>
+        </div>
+        <div class="mob-rack-nodes">${nodeRowsHtml}</div>
+        <div class="mob-storage-bar">${isRack ? 'Sync Shared Pool' : `${stgLabel} Storage`}</div>
+      </div>
+    `;
+  };
+
+  const bridgeBadgeCls = isRack
+    ? 'is-sync'
+    : ((hvReplicationOn || site1Offline) ? 'is-active-rep' : '');
+  const bridgeHtml = isRack
+    ? (site1StorageMode === 'san' ? '⚡ Sync<br>&lt;5ms<br>SAN<br>RPO=0' : '⚡ Sync<br>&lt;1ms<br>S2D<br>RPO=0')
+    : (site1Offline
+      ? '⚡ DR<br>LIVE<br>Site B'
+      : (hvReplicationOn
+        ? (isTwoSiteAsrActive() ? '⇄ ASR<br>SAN<br>Active' : '⇄ HV<br>5m<br>RPO')
+        : '⇄ DR<br>Link<br>Ready'));
+
+  const s1Title = isRack ? `Zone 1 (${rackNodesPerZone}N)` : 'Site 1 (4N)';
+  const s1Sub = site1Offline ? '⚠ Site Outage' : (isRack ? 'Room A · Active' : 'Primary Cluster');
+  const s2Title = isRack ? `Zone 2 (${rackNodesPerZone}N)` : `Site B (${hvSite2Nodes}N)`;
+  const s2Sub = site1Offline
+    ? '● Running All VMs!'
+    : (isRack ? 'Room B · Active' : (hvReplicationOn ? 'Replicas Synced' : 'DR Target Site'));
+
+  return `
+    ${buildMobileCloudCardHtml(true)}
+    <div class="mob-conduit ${conduit.lineCls}" data-mob-info="${mobEsc(conduit.tip)}">
+      <span class="mob-conduit-line" aria-hidden="true"></span>
+      <span class="mob-conduit-pill">${mobEsc(conduit.text)}</span>
+    </div>
+    <div class="mob-twosite-wrap">
+      <div class="mob-twosite-grid">
+        ${renderRackSummary(1, s1Title, s1Sub, s1Nodes, site1Offline, false)}
+        <div class="mob-site-bridge">
+          <div class="mob-site-bridge-badge ${bridgeBadgeCls}">${bridgeHtml}</div>
+        </div>
+        ${renderRackSummary(2, s2Title, s2Sub, s2Nodes, false, site1Offline)}
+      </div>
+    </div>
+  `;
+}
+
+function renderMobileVmwareStage() {
+  const isDisc = mode === 'disconnected';
+  const activeStep = vcfStep || 1;
+
+  const layers = [
+    {
+      step: 1,
+      mid: 'Layer 1<br>Control',
+      azTitle: isDisc ? 'Local Mgmt (3N)' : 'Azure Control Plane',
+      azSub: isDisc ? 'Dedicated local 3-node cluster' : 'Unified cloud management plane',
+      azTags: isDisc
+        ? ['Local Portal', 'Local ARM', 'Local Policy', 'AD / PKI', 'Local KV']
+        : ['Portal/ARM', 'Update Mgr', 'Monitor', 'Entra ID', 'Policy & KV'],
+      vcfTitle: 'VCF Mgmt Domain',
+      vcfSub: 'On-premises management domain',
+      vcfTags: ['vCenter', 'VCF Ops/LCM', 'VCF Auto', 'VCF SSO', 'NSX/vDefend', 'Native KP']
+    },
+    {
+      step: 2,
+      mid: 'Layer 2<br>Services',
+      azTitle: 'Arc Services',
+      azSub: 'Unified hybrid platform services',
+      azTags: isDisc
+        ? ['Local VMs', 'AKS Arc', 'Local ACR', 'Foundry AI', 'Hyper-V DR']
+        : ['Local VMs', 'AKS Arc', 'Local ACR', 'Foundry AI', 'ASR & AVD'],
+      vcfTitle: 'VCF Services',
+      vcfSub: 'VCF core, optional services & third-party products',
+      vcfTags: ['vSphere VMs', 'VKS incl.', 'Harbor', 'Private AI', 'Live Rec.', 'Omnissa']
+    },
+    {
+      step: 3,
+      mid: 'Layer 3<br>Cluster',
+      azTitle: '4× Hyper-V Nodes',
+      azSub: 'Validated x86 OEM clusters',
+      azTags: ['Node 1–4', 'GPU Ready', 'Live Mig.', 'S2D NVMe', 'FC/iSCSI SAN'],
+      vcfTitle: '4× VMware ESX Hosts',
+      vcfSub: 'Clustered vSphere x86 hosts',
+      vcfTags: ['ESX 1–4', 'vGPU Ready', 'vMotion', 'vSAN NVMe', 'FC/iSCSI/NFS']
+    }
+  ];
+
+  return `
+    <div class="mob-vcf-stage">
+      <div class="mob-vcf-col-headers">
+        <div class="mob-vcf-col-pill az">${isDisc ? '🛡️ Azure Local · Local' : '☁️ Azure Local'}</div>
+        <div class="mob-vcf-vs">⇄</div>
+        <div class="mob-vcf-col-pill vmw">🏢 VMware VCF</div>
+      </div>
+      ${layers.map(l => `
+        <div class="mob-vcf-row ${activeStep === l.step ? 'is-focused' : ''}" data-mob-vcf-step="${l.step}">
+          <div class="mob-vcf-pane az layer-${l.step}">
+            <div class="mob-vcf-pane-title">${mobEsc(l.azTitle)}</div>
+            <div class="mob-vcf-pane-sub">${mobEsc(l.azSub)}</div>
+            ${isDisc && l.step === 1 ? `
+              <div class="mob-vcf-mgmt-nodes">
+                ${[1, 2, 3].map(i => `<span class="mob-vcf-mgmt-node"><img src="icons/azure-local.svg" alt="" />Node ${i}</span>`).join('')}
+              </div>
+            ` : ''}
+            <div class="mob-vcf-tags">${l.azTags.map(t => `<span class="mob-vcf-tag">${mobEsc(t)}</span>`).join('')}</div>
+          </div>
+          <div class="mob-vcf-mid">
+            <div class="mob-vcf-mid-pill">${l.mid}</div>
+          </div>
+          <div class="mob-vcf-pane vmw">
+            <div class="mob-vcf-pane-title">${mobEsc(l.vcfTitle)}</div>
+            <div class="mob-vcf-pane-sub">${mobEsc(l.vcfSub)}</div>
+            <div class="mob-vcf-tags">${l.vcfTags.map(t => `<span class="mob-vcf-tag">${mobEsc(t)}</span>`).join('')}</div>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderMobileStage() {
+  if (!mobStage) return;
+  if (scenario === 'vmware-vcf') {
+    mobStage.innerHTML = renderMobileVmwareStage();
+  } else if (scenario === 'hvreplica' || scenario === 'rack-aware') {
+    mobStage.innerHTML = renderMobileTwoSiteStage();
+  } else {
+    mobStage.innerHTML = renderMobileSingleSiteStage();
+  }
+
+  mobStage.querySelectorAll('[data-mob-info]').forEach(el => {
+    el.addEventListener('click', e => {
+      e.stopPropagation();
+      const [t, d, ic] = (el.getAttribute('data-mob-info') || '').split('|');
+      openMobileInfoSheet(t, d, ic);
+    });
+  });
+
+  mobStage.querySelectorAll('[data-mob-stg]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const next = btn.getAttribute('data-mob-stg');
+      if (next) applyClusterStorageMode(1, next, true);
+    });
+  });
+
+  mobStage.querySelector('#mobDeployBtn')?.addEventListener('click', e => {
+    e.stopPropagation();
+    openMobileDeploySheet();
+  });
+
+  mobStage.querySelector('[data-mob-mgmt-sheet]')?.addEventListener('click', e => {
+    e.stopPropagation();
+    openMobileLocalMgmtSheet();
+  });
+
+  mobStage.querySelectorAll('[data-mob-node-idx]').forEach(card => {
+    card.addEventListener('click', () => {
+      const idx = Number(card.getAttribute('data-mob-node-idx'));
+      const cols = Array.from(primaryNodesRow.querySelectorAll(':scope > .node-column'));
+      const targetCol = cols[idx];
+      if (!targetCol) return;
+      if (scenario === 'node-failure') {
+        toggleSingleNodeFailure(targetCol);
+        scheduleMobileSync();
+      } else {
+        openMobileNodeSheet(idx);
+      }
+    });
+  });
+
+  mobStage.querySelectorAll('[data-mob-site]').forEach(rack => {
+    rack.addEventListener('click', () => {
+      const siteNum = Number(rack.getAttribute('data-mob-site')) || 1;
+      openMobileSiteSheet(siteNum);
+    });
+  });
+
+  mobStage.querySelectorAll('[data-mob-vcf-step]').forEach(row => {
+    row.addEventListener('click', () => {
+      stopDemoAutoPlay();
+      const step = Number(row.getAttribute('data-mob-vcf-step')) || 1;
+      setVmwareVcfStep(step, true);
+      scheduleMobileSync();
+    });
+  });
+}
+
+function renderMobileStoryDeck() {
+  if (!mobStoryDeck) return;
+  const st = getMobileStoryState();
+  const isDisc = mode === 'disconnected';
+
+  let configRowHtml = '';
+  if (scenario === 'hvreplica') {
+    const asrActive = isTwoSiteAsrActive();
+    configRowHtml = `
+      <div class="mob-story-config">
+        <div class="mob-cfg-group">
+          <button type="button" class="mob-cfg-chip ${!asrActive ? 'active' : ''}" data-mob-dr-method="hyperv" ${site1Offline || twoSiteDrBusy ? 'disabled' : ''}>Hyper-V</button>
+          <button type="button" class="mob-cfg-chip ${asrActive ? 'active' : ''}" data-mob-dr-method="asr" ${isDisc || site1Offline || twoSiteDrBusy ? 'disabled' : ''}>ASR (SAN)</button>
+        </div>
+        <div class="mob-cfg-group">
+          <span class="mob-cfg-lbl">Site B:</span>
+          ${[1, 2, 3, 4].map(n => `
+            <button type="button" class="mob-cfg-chip ${hvSite2Nodes === n ? 'active' : ''}" data-mob-s2-nodes="${n}" ${site1Offline || twoSiteDrBusy ? 'disabled' : ''}>${n}N</button>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  } else if (scenario === 'rack-aware') {
+    configRowHtml = `
+      <div class="mob-story-config">
+        <div class="mob-cfg-group">
+          <button type="button" class="mob-cfg-chip ${site1StorageMode === 's2d' ? 'active' : ''}" data-mob-ra-stg="s2d" ${site1Offline ? 'disabled' : ''}>S2D &lt;1ms</button>
+          <button type="button" class="mob-cfg-chip ${site1StorageMode === 'san' ? 'active' : ''}" data-mob-ra-stg="san" ${site1Offline ? 'disabled' : ''}>SAN &lt;5ms</button>
+        </div>
+        <div class="mob-cfg-group">
+          <span class="mob-cfg-lbl">Zones:</span>
+          ${[1, 2, 3, 4].map(n => `
+            <button type="button" class="mob-cfg-chip ${rackNodesPerZone === n ? 'active' : ''}" data-mob-ra-nodes="${n}" ${site1Offline ? 'disabled' : ''}>${n}+${n}</button>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  let dotsHtml = '';
+  const totalDots = scenario === 'vmware-vcf' ? 3 : st.stepBtns.length;
+  if (totalDots > 0) {
+    dotsHtml = `
+      <div class="mob-step-dots" aria-label="Scenario progress">
+        ${Array.from({ length: totalDots }, (_, i) => {
+          let cls = '';
+          if (scenario === 'vmware-vcf') {
+            cls = (vcfStep || 1) === i + 1 ? 'active' : ((vcfStep || 1) > i + 1 ? 'done' : '');
+          } else {
+            const b = st.stepBtns[i];
+            cls = b?.classList.contains('active') ? 'active' : (b?.classList.contains('done') ? 'done' : '');
+          }
+          return `<span class="mob-step-dot ${cls}"></span>`;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  let actionsHtml = '';
+  if (scenario === 'default') {
+    actionsHtml = `
+      <div class="mob-quick-chips">
+        <button type="button" class="mob-quick-chip primary" id="mobExploreDemosCta">✨ Demos (${st.totalScen})</button>
+        <button type="button" class="mob-quick-chip" data-mob-qmode="${isDisc ? 'connected' : 'disconnected'}">${isDisc ? '☁️ Cloud' : '🛡️ Air-Gap'}</button>
+        <button type="button" class="mob-quick-chip" data-mob-qscen="node-failure">⚡ Failover</button>
+        <button type="button" class="mob-quick-chip" data-mob-qscen="vmware-vcf">🧭 VMware</button>
+      </div>
+    `;
+  } else if (scenario === 'vmware-vcf') {
+    const nextLayer = (vcfStep || 1) >= 3 ? 1 : (vcfStep || 1) + 1;
+    const layerNames = { 1: 'Control Plane', 2: 'Platform Services', 3: 'Compute & Storage' };
+    actionsHtml = `
+      <div class="mob-story-actions">
+        ${dotsHtml}
+        <button type="button" class="mob-cta-btn" id="mobVcfNextLayerBtn">▶ Layer ${nextLayer}: ${layerNames[nextLayer]}</button>
+      </div>
+    `;
+  } else if (st.nextBtnOrig) {
+    const nextLabel = st.nextBtnOrig.textContent.trim();
+    const playLabel = demoAutoPlayActive ? '⏹ Stop' : '⏵⏵ Auto';
+    actionsHtml = `
+      <div class="mob-story-actions">
+        ${dotsHtml}
+        <button type="button" class="mob-cta-btn" id="mobNextStepProxy" ${st.nextBtnOrig.disabled ? 'disabled' : ''}>${mobEsc(nextLabel)}</button>
+        ${st.playAllOrig ? `<button type="button" class="mob-auto-btn ${demoAutoPlayActive ? 'is-playing' : ''}" id="mobPlayAllProxy" ${st.playAllOrig.disabled ? 'disabled' : ''}>${playLabel}</button>` : ''}
+      </div>
+    `;
+  }
+
+  mobStoryDeck.innerHTML = `
+    <div class="mob-story-top">
+      <div class="mob-story-title-wrap" role="button" tabindex="0" id="mobDeckScenTitleBtn">
+        <span class="mob-story-title">${mobEsc(st.headline)}</span>
+      </div>
+      <div class="mob-story-nav">
+        <span class="mob-story-index">${st.scenIdx + 1}/${st.totalScen}</span>
+        ${scenario !== 'default' ? `<button type="button" class="mob-nav-icon-btn" id="mobExitScenBtn" title="Back to Overview">↺</button>` : ''}
+        <button type="button" class="mob-nav-icon-btn" id="mobPrevScenBtn" aria-label="Previous scenario">‹</button>
+        <button type="button" class="mob-nav-icon-btn" id="mobNextScenBtn" aria-label="Next scenario">›</button>
+      </div>
+    </div>
+    <p class="mob-story-copy">${st.bodyHtml}</p>
+    ${configRowHtml}
+    ${actionsHtml}
+  `;
+
+  const cycleScenario = (dir) => {
+    const total = SCENARIO_CATALOG.length;
+    let idx = (st.scenIdx + dir + total) % total;
+    const candidate = SCENARIO_CATALOG[idx];
+    if (candidate.cloudOnly && mode === 'disconnected') {
+      setMode('connected', 'scenario');
+    }
+    pendingScenarioTriggerSource = 'mobile-deck-nav';
+    selectScenario(candidate.id);
+  };
+
+  mobStoryDeck.querySelector('#mobPrevScenBtn')?.addEventListener('click', () => cycleScenario(-1));
+  mobStoryDeck.querySelector('#mobNextScenBtn')?.addEventListener('click', () => cycleScenario(1));
+  mobStoryDeck.querySelector('#mobDeckScenTitleBtn')?.addEventListener('click', () => openMobileScenariosSheet());
+  mobStoryDeck.querySelector('#mobExitScenBtn')?.addEventListener('click', () => selectScenario('default'));
+  mobStoryDeck.querySelector('#mobExploreDemosCta')?.addEventListener('click', () => openMobileScenariosSheet());
+
+  mobStoryDeck.querySelector('#mobVcfNextLayerBtn')?.addEventListener('click', () => {
+    stopDemoAutoPlay();
+    const nextLayer = (vcfStep || 1) >= 3 ? 1 : (vcfStep || 1) + 1;
+    setVmwareVcfStep(nextLayer, true);
+    scheduleMobileSync();
+  });
+
+  mobStoryDeck.querySelector('#mobNextStepProxy')?.addEventListener('click', () => {
+    const orig = scenarioQuickStrip?.querySelector('[data-c1-next-action]');
+    if (orig && !orig.disabled) orig.click();
+    scheduleMobileSync();
+  });
+
+  mobStoryDeck.querySelector('#mobPlayAllProxy')?.addEventListener('click', () => {
+    const orig = scenarioQuickStrip?.querySelector('[data-c1-play-all]');
+    if (orig && !orig.disabled) orig.click();
+    scheduleMobileSync();
+  });
+
+  mobStoryDeck.querySelectorAll('[data-mob-qmode]').forEach(b => {
+    b.addEventListener('click', () => setMode(b.getAttribute('data-mob-qmode'), 'user'));
+  });
+  mobStoryDeck.querySelectorAll('[data-mob-qscen]').forEach(b => {
+    b.addEventListener('click', () => {
+      const targetId = b.getAttribute('data-mob-qscen');
+      const targetMeta = SCENARIO_CATALOG.find(s => s.id === targetId);
+      if (targetMeta?.cloudOnly && mode === 'disconnected') setMode('connected', 'scenario');
+      pendingScenarioTriggerSource = 'mobile-quick-chip';
+      selectScenario(targetId);
+    });
+  });
+
+  mobStoryDeck.querySelectorAll('[data-mob-dr-method]').forEach(b => {
+    b.addEventListener('click', () => {
+      selectTwoSiteDrMethod(b.getAttribute('data-mob-dr-method'));
+      scheduleMobileSync();
+    });
+  });
+  mobStoryDeck.querySelectorAll('[data-mob-s2-nodes]').forEach(b => {
+    b.addEventListener('click', () => {
+      resizeTwoSiteNodes(Number(b.getAttribute('data-mob-s2-nodes')));
+      scheduleMobileSync();
+    });
+  });
+  mobStoryDeck.querySelectorAll('[data-mob-ra-stg]').forEach(b => {
+    b.addEventListener('click', () => {
+      applyClusterStorageMode(1, b.getAttribute('data-mob-ra-stg'), true);
+      scheduleMobileSync();
+    });
+  });
+  mobStoryDeck.querySelectorAll('[data-mob-ra-nodes]').forEach(b => {
+    b.addEventListener('click', () => {
+      const origChip = scenarioQuickStrip?.querySelector(`[data-ra-count="${b.getAttribute('data-mob-ra-nodes')}"]`);
+      if (origChip) origChip.click();
+      scheduleMobileSync();
+    });
+  });
+}
+
+function renderMobileExperience() {
+  if (!isMobileViewportActive()) return;
+  renderMobileTopBar();
+  renderMobileStage();
+  renderMobileStoryDeck();
+}
+
+// ============================================================================
+// MOBILE BOTTOM SHEETS (Scenarios, Deploy Workload, Node Inspector, Info)
+// ============================================================================
+function closeMobileSheet() {
+  if (!mobSheetBackdrop) return;
+  mobSheetBackdrop.hidden = true;
+  mobOpenSheetType = null;
+  mobInspectedNodeIdx = null;
+}
+
+function openMobileSheetWithHtml(type, innerHtml) {
+  if (!mobSheetBackdrop || !mobSheetPanel) return;
+  mobOpenSheetType = type;
+  mobSheetPanel.innerHTML = innerHtml;
+  mobSheetBackdrop.hidden = false;
+  mobSheetPanel.querySelector('[data-mob-sheet-close]')?.addEventListener('click', closeMobileSheet);
+}
+
+mobSheetBackdrop?.addEventListener('click', e => {
+  if (e.target === mobSheetBackdrop) closeMobileSheet();
+});
+
+function openMobileInfoSheet(title, desc, iconSrc) {
+  openMobileSheetWithHtml('info', `
+    <div class="mob-sheet-grabber" aria-hidden="true"></div>
+    <div class="mob-sheet-head">
+      <div class="mob-inspect-hero">
+        ${iconSrc ? `<span class="mob-inspect-ico"><img src="${mobEsc(iconSrc)}" alt="" /></span>` : ''}
+        <h3>${mobEsc(title || 'Architecture Component')}</h3>
+      </div>
+      <button type="button" class="mob-sheet-close" data-mob-sheet-close="true" aria-label="Close">✕</button>
+    </div>
+    <p class="mob-inspect-desc">${mobEsc(desc || '')}</p>
+  `);
+}
+
+function openMobileLocalMgmtSheet() {
+  openMobileSheetWithHtml('info', `
+    <div class="mob-sheet-grabber" aria-hidden="true"></div>
+    <div class="mob-sheet-head">
+      <div class="mob-inspect-hero">
+        <span class="mob-inspect-ico"><img src="icons/azure-local.svg" alt="" /></span>
+        <h3>Management Cluster · 3 Nodes</h3>
+      </div>
+      <button type="button" class="mob-sheet-close" data-mob-sheet-close="true" aria-label="Close">✕</button>
+    </div>
+    <p class="mob-inspect-desc">In Disconnected Mode, a dedicated <strong>3-Node Management Cluster</strong> in your datacenter hosts the local Azure Control Plane appliance:</p>
+    <div class="mob-sheet-mgmt-nodes">
+      ${[1, 2, 3].map(i => `
+        <div class="mob-mgmt-node">
+          <span class="mob-mgmt-node-ico"><img src="icons/azure-local.svg" alt="" /></span>
+          <span class="mob-mgmt-node-meta">
+            <strong>Node ${i}</strong>
+            <small>Mgmt HA</small>
+          </span>
+        </div>
+      `).join('')}
+    </div>
+    <div class="mob-node-vm-list">
+      <div class="mob-scn-row"><div class="mob-scn-row-body"><strong>🖥️ Local Portal, ARM &amp; CLI</strong><small>Run standard Bicep, Az CLI &amp; browser portal with zero internet</small></div></div>
+      <div class="mob-scn-row"><div class="mob-scn-row-body"><strong>🔐 Local Key Vault, Policy &amp; Monitor</strong><small>Keep secrets, compliance &amp; cluster telemetry inside your sovereign boundary</small></div></div>
+      <div class="mob-scn-row"><div class="mob-scn-row-body"><strong>🪪 Customer AD DS / AD FS / DNS / PKI</strong><small>Local Active Directory, AD FS OIDC &amp; enterprise PKI + appliance STS/Graph</small></div></div>
+    </div>
+  `);
+}
+
+function openMobileScenariosSheet() {
+  const categories = ['All', ...new Set(SCENARIO_CATALOG.map(s => s.category))];
+  const filtered = mobSelectedCategory === 'All'
+    ? SCENARIO_CATALOG
+    : SCENARIO_CATALOG.filter(s => s.category === mobSelectedCategory);
+
+  openMobileSheetWithHtml('scenarios', `
+    <div class="mob-sheet-grabber" aria-hidden="true"></div>
+    <div class="mob-sheet-head">
+      <h3>Scenarios &amp; Demos (${SCENARIO_CATALOG.length})</h3>
+      <button type="button" class="mob-sheet-close" data-mob-sheet-close="true" aria-label="Close">✕</button>
+    </div>
+    <div class="mob-sheet-cats">
+      ${categories.map(cat => `
+        <button type="button" class="mob-cat-pill ${mobSelectedCategory === cat ? 'active' : ''}" data-mob-cat="${mobEsc(cat)}">${mobEsc(cat)}</button>
+      `).join('')}
+    </div>
+    <div class="mob-sheet-scroll">
+      ${filtered.map(s => `
+        <button type="button" class="mob-scn-row ${s.id === scenario ? 'active' : ''}" data-mob-pick-scen="${s.id}">
+          <span class="mob-scn-row-ico">${s.iconHtml}</span>
+          <span class="mob-scn-row-body">
+            <strong>${mobEsc(s.title)}</strong>
+            <small>${mobEsc(s.bentoSub || s.ruleSummary)}</small>
+          </span>
+          ${s.cloudOnly ? `<span class="mob-tier-pill">Cloud</span>` : ''}
+          <span class="mob-scn-row-arrow">›</span>
+        </button>
+      `).join('')}
+    </div>
+    <div class="mob-resources-row">
+      <a class="mob-res-link" href="https://learn.microsoft.com/azure/azure-local/" target="_blank" rel="noopener noreferrer"><img src="icons/learn-docs.svg" alt="" /> Learn Docs</a>
+      <a class="mob-res-link" href="https://azure.github.io/odinforazurelocal/sizer/" target="_blank" rel="noopener noreferrer"><img src="icons/odin-sizer.svg" alt="" /> ODIN Sizer</a>
+      <a class="mob-res-link" href="https://azurelocalsolutions.azure.microsoft.com/#/catalog" target="_blank" rel="noopener noreferrer"><img src="icons/azure-local-catalog.svg" alt="" /> Catalog</a>
+    </div>
+  `);
+
+  mobSheetPanel.querySelectorAll('[data-mob-cat]').forEach(pill => {
+    pill.addEventListener('click', () => {
+      mobSelectedCategory = pill.getAttribute('data-mob-cat') || 'All';
+      openMobileScenariosSheet();
+    });
+  });
+
+  mobSheetPanel.querySelectorAll('[data-mob-pick-scen]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-mob-pick-scen');
+      const target = SCENARIO_CATALOG.find(s => s.id === id);
+      closeMobileSheet();
+      if (target?.cloudOnly && mode === 'disconnected') {
+        setMode('connected', 'scenario');
+      }
+      pendingScenarioTriggerSource = 'mobile-scenarios-sheet';
+      selectScenario(id);
+    });
+  });
+}
+
+function openMobileDeploySheet() {
+  const options = [
+    { type: 'vm', title: 'Local VM', icon: 'icons/vm.svg' },
+    { type: 'aks-node', title: 'AKS Worker', icon: 'icons/aks.svg' },
+    { type: 'aks-pods', title: '+6 AKS Pods', icon: 'icons/aks.svg' },
+    { type: 'avd-host', title: 'AVD Host', icon: 'icons/avd.svg' },
+    { type: 'confidential-vm', title: 'Conf. VM', icon: 'icons/key-vault.svg' }
+  ];
+
+  openMobileSheetWithHtml('deploy', `
+    <div class="mob-sheet-grabber" aria-hidden="true"></div>
+    <div class="mob-sheet-head">
+      <div class="mob-inspect-hero">
+        <span class="mob-inspect-ico"><img src="icons/vm.svg" alt="" /></span>
+        <h3>Deploy Workload</h3>
+      </div>
+      <button type="button" class="mob-sheet-close" data-mob-sheet-close="true" aria-label="Close">✕</button>
+    </div>
+    <div class="mob-deploy-grid">
+      ${options.map(o => {
+        const avail = getDeploymentAvailability(o.type);
+        return `
+          <button type="button" class="mob-deploy-opt" aria-disabled="${!avail.available}" data-mob-deploy-type="${o.type}">
+            <img src="${o.icon}" alt="" />
+            <span>${mobEsc(o.title)}</span>
+          </button>
+        `;
+      }).join('')}
+    </div>
+  `);
+
+  mobSheetPanel.querySelectorAll('[data-mob-deploy-type]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const t = btn.getAttribute('data-mob-deploy-type');
+      closeMobileSheet();
+      if (t) {
+        deploySimulatedWorkload(t, 6, () => scheduleMobileSync());
+        scheduleMobileSync();
+      }
+    });
+  });
+}
+
+function openMobileNodeSheet(nodeIdx) {
+  mobInspectedNodeIdx = nodeIdx;
+  mobOpenSheetType = 'node';
+  renderMobileNodeSheet(nodeIdx);
+}
+
+function renderMobileNodeSheet(nodeIdx) {
+  const nodes = extractLiveNodesFromDom(primaryNodesRow, primaryWorkloadsRow);
+  const n = nodes[nodeIdx];
+  if (!n) {
+    closeMobileSheet();
+    return;
+  }
+
+  const vmsHtml = n.pills.length
+    ? n.pills.map((p, pIdx) => {
+        const isStopped = p.power === 'stopped';
+        const isBusy = p.pill.classList.contains('vm-cmd-pending') || p.power === 'restarting';
+        const canRemove = Boolean(p.pill.querySelector(':scope > .workload-remove'));
+        return `
+          <div class="mob-node-vm-item">
+            <div class="mob-node-vm-left">
+              <img src="${p.iconSrc}" alt="" />
+              <span>${mobEsc(p.name)}${isStopped ? ' (Stopped)' : (p.pods > 0 ? ` · ${p.pods}p` : '')}</span>
+            </div>
+            <div class="mob-node-vm-btns">
+              ${isStopped
+                ? `<button type="button" class="mob-vm-act-btn" data-mob-vm-act="start" data-mob-vm-idx="${pIdx}" ${isBusy || n.isOffline ? 'disabled' : ''}>▶ Start</button>`
+                : `<button type="button" class="mob-vm-act-btn" data-mob-vm-act="restart" data-mob-vm-idx="${pIdx}" ${isBusy || n.isOffline ? 'disabled' : ''}>↻</button>
+                   <button type="button" class="mob-vm-act-btn" data-mob-vm-act="stop" data-mob-vm-idx="${pIdx}" ${isBusy || n.isOffline ? 'disabled' : ''}>■</button>`}
+              ${canRemove ? `<button type="button" class="mob-vm-act-btn" data-mob-vm-del="${pIdx}">✕</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('')
+    : `<p class="mob-inspect-desc">${n.isOffline ? 'Server is offline — workloads automatically restarted on surviving cluster nodes.' : 'No active VMs currently placed on this host.'}</p>`;
+
+  openMobileSheetWithHtml('node', `
+    <div class="mob-sheet-grabber" aria-hidden="true"></div>
+    <div class="mob-sheet-head">
+      <div class="mob-inspect-hero">
+        <span class="mob-inspect-ico"><img src="icons/azure-local.svg" alt="" /></span>
+        <div>
+          <h3>${mobEsc(n.idLabel)} · ${n.isOffline ? 'OFFLINE' : 'ONLINE'}</h3>
+          <small style="color:#64748b;font-weight:700;font-size:0.72rem;">Compute ${n.cpuWidth} · NVMe ${n.nvmeWidth}</small>
+        </div>
+      </div>
+      <button type="button" class="mob-sheet-close" data-mob-sheet-close="true" aria-label="Close">✕</button>
+    </div>
+    <div class="mob-sheet-scroll">
+      <div class="mob-node-vm-list">${vmsHtml}</div>
+    </div>
+    <button type="button" class="mob-cta-btn" style="flex:0 0 auto;background:${n.isOffline ? 'linear-gradient(135deg,#059669,#047857)' : 'linear-gradient(135deg,#e11d48,#be123c)'};" id="mobToggleNodeCrashBtn">
+      ${n.isOffline ? `↻ Restore ${mobEsc(n.idLabel)} Online` : `⚡ Simulate ${mobEsc(n.idLabel)} Hardware Crash`}
+    </button>
+  `);
+  mobInspectedNodeIdx = nodeIdx;
+
+  mobSheetPanel.querySelectorAll('[data-mob-vm-act]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const pIdx = Number(btn.getAttribute('data-mob-vm-idx'));
+      const act = btn.getAttribute('data-mob-vm-act');
+      const targetPill = n.pills[pIdx]?.pill;
+      if (targetPill && act) {
+        triggerVmPowerAction(targetPill, act, null);
+        scheduleMobileSync();
+      }
+    });
+  });
+
+  mobSheetPanel.querySelectorAll('[data-mob-vm-del]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const pIdx = Number(btn.getAttribute('data-mob-vm-del'));
+      const rmBtn = n.pills[pIdx]?.pill?.querySelector(':scope > .workload-remove');
+      if (rmBtn) {
+        rmBtn.click();
+        scheduleMobileSync();
+      }
+    });
+  });
+
+  mobSheetPanel.querySelector('#mobToggleNodeCrashBtn')?.addEventListener('click', () => {
+    toggleSingleNodeFailure(n.col);
+    scheduleMobileSync();
+  });
+}
+
+function openMobileSiteSheet(siteNum) {
+  mobInspectedSiteNum = siteNum;
+  renderMobileSiteSheet(siteNum);
+}
+
+function renderMobileSiteSheet(siteNum) {
+  const isRack = scenario === 'rack-aware';
+  const nodes = siteNum === 1
+    ? extractLiveNodesFromDom(primaryNodesRow, primaryWorkloadsRow)
+    : extractLiveNodesFromDom(secondaryNodesRow, secondaryWorkloadsRow);
+  const title = isRack
+    ? (siteNum === 1 ? `Zone 1 (Room A · ${nodes.length} Nodes)` : `Zone 2 (Room B · ${nodes.length} Nodes)`)
+    : (siteNum === 1 ? 'Site 1 · Primary Cluster' : `Site B · DR Cluster (${nodes.length} Nodes)`);
+
+  openMobileSheetWithHtml('site', `
+    <div class="mob-sheet-grabber" aria-hidden="true"></div>
+    <div class="mob-sheet-head">
+      <div class="mob-inspect-hero">
+        <span class="mob-inspect-ico"><img src="icons/azure-local.svg" alt="" /></span>
+        <h3>${mobEsc(title)}</h3>
+      </div>
+      <button type="button" class="mob-sheet-close" data-mob-sheet-close="true" aria-label="Close">✕</button>
+    </div>
+    <div class="mob-sheet-scroll">
+      ${nodes.map(n => `
+        <div class="mob-scn-row">
+          <div class="mob-scn-row-body">
+            <strong>${mobEsc(n.idLabel)} · ${siteNum === 1 && site1Offline ? 'OFFLINE' : n.pwrRaw}</strong>
+            <small>${n.pills.length ? n.pills.map(p => p.name).join(', ') : (n.ghosts.length ? `Standby Replicas: ${n.ghosts.join(', ')}` : 'Ready / Standby')}</small>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `);
+}
+
+// Swipe left/right on the Bottom Story Deck to cycle scenarios effortlessly
+let mobTouchStartX = 0;
+let mobTouchStartY = 0;
+mobStoryDeck?.addEventListener('touchstart', e => {
+  if (!e.touches || e.touches.length !== 1) return;
+  mobTouchStartX = e.touches[0].clientX;
+  mobTouchStartY = e.touches[0].clientY;
+}, { passive: true });
+
+mobStoryDeck?.addEventListener('touchend', e => {
+  if (!e.changedTouches || e.changedTouches.length !== 1) return;
+  const dx = e.changedTouches[0].clientX - mobTouchStartX;
+  const dy = e.changedTouches[0].clientY - mobTouchStartY;
+  if (Math.abs(dx) > 54 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+    const btn = dx < 0
+      ? mobStoryDeck.querySelector('#mobNextScenBtn')
+      : mobStoryDeck.querySelector('#mobPrevScenBtn');
+    btn?.click();
+  }
+}, { passive: true });
+
+// Keep Mobile Stage synchronized with live workload/node DOM mutations
+const mobDomObserver = new MutationObserver(mutations => {
+  if (!isMobileViewportActive()) return;
+  const onlyMeterTick = mutations.every(
+    m => m.type === 'attributes' && m.target?.classList?.contains('node-meter-bar')
+  );
+  if (onlyMeterTick && mobOpenSheetType) return;
+  scheduleMobileSync();
+});
+
+[primaryWorkloadsRow, primaryNodesRow, secondaryWorkloadsRow, secondaryNodesRow, asrCloudVmSlot]
+  .filter(Boolean)
+  .forEach(target => {
+    mobDomObserver.observe(target, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class', 'data-vm-power', 'data-pod-count', 'style']
+    });
+  });
+
+window.addEventListener('resize', () => {
+  if (isMobileViewportActive()) {
+    scheduleMobileSync();
+  } else if (mobOpenSheetType) {
+    closeMobileSheet();
+  }
+});
+
+// Initial mobile render if loaded at <= 768px
+renderMobileExperience();
+
